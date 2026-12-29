@@ -47,6 +47,10 @@ StreamVeil uses features computed from the following datasets. No source frames 
 - [ownfallprincess, two-guo-2](https://universe.roboflow.com/ownfallprincess/two-guo-2/dataset/2)
 - [videomoderation, video_modera](https://universe.roboflow.com/videomoderation/video_modera/dataset/1)
 
+7. [WCEBleedGen](https://doi.org/10.5281/zenodo.10156571) by Palak, Harshita Mangotra, Divyansh Nautiyal, Jyoti Dhatarwal and Nidhi Gooel, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). StreamVeil resizes and augments endoscopy images and downsamples the corresponding bleeding masks.
+8. Public domain works from the [National Gallery of Art, Washington](https://www.nga.gov/artworks/free-images-and-open-access) and [Cleveland Museum of Art](https://www.clevelandart.org/open-access). The [work list](https://github.com/ShiroKSH/streamveil/blob/main/training/works.json) records the source image, digest and broad subject label. StreamVeil calculates features of resized and transformed works.
+9. Additional [Open Images records](https://github.com/ShiroKSH/streamveil/blob/main/training/openimages.csv) identify each photograph and its split. The photographer credits and original URLs can be looked up by ImageID in the [image metadata](https://storage.googleapis.com/openimages/web/download_v7.html). The same image and annotation licenses as in item 1 apply.
+
 ## Runtimes
 
 [ONNX Runtime](https://github.com/microsoft/onnxruntime) and ONNX Runtime Web are copyright Microsoft Corporation, MIT. The OBS package includes the Windows DirectML redistributable with its Microsoft license and third-party notices. The Chrome package uses ONNX Runtime Web. The installed OBS Studio runtime is supplied separately by the user.

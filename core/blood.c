@@ -21,7 +21,8 @@ int sv_blood_detect(Veil *v)
     float *heat = v->logits + 1;
     float peak = 0;
     for (int i = 0; i < SV_HEAT; ++i) peak = larger(peak, heat[i]);
-    const float minimum = .9713f;
+    // The validation controls include ordinary photos and unrelated artwork.
+    const float minimum = .99f;
     if (peak * v->logits[0] < minimum * minimum) return 0;
 
     // A connected component spans 16-pixel cells in the letterboxed preview.

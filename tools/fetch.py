@@ -13,7 +13,7 @@ HF = "https://huggingface.co/"
 NUGET = "https://api.nuget.org/v3-flatcontainer/"
 MODELS = {
     "blood.onnx": (
-        None, "031b290c77e410fd1a0030d8c7e00045f9e7cc4a886552429f8a86fa63f6c013",
+        None, "f534320584d79aaacc280bae0982a3ba255b96b79b2d84a996b5ed9e23fb963b",
     ),
     "hot.onnx": (
         HF + "Perfectfox256/hotscreen-detection-models/resolve/8134f9ea866820684cdb9f022a5ce3d306bed0a2/yolo-07-2025/hs-real-anime-y11n-640-fp32.onnx",
