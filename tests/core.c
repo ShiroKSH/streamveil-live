@@ -253,6 +253,17 @@ int main(void)
     sv_prepare(&v, q, 16);
     CHECK(!v.hint_count);
 
+    // An animal can reject a weak candidate on its own side only.
+    memset(&v, 0, sizeof(v));
+    sv_prepare(&v, q, 16);
+    box(0, 2, .58f, 130, 176, 56, 42);
+    box(1, 2, .53f, 515, 176, 56, 42);
+    CHECK(sv_decode(&v, .28f, 0) == 2);
+    v.crops[v.found[0].crop].wildlife = 1;
+    CHECK(sv_finish(&v, 0, 16, 0) == 1 && v.masks[0].left > .6f);
+    v.found[0].score = .82f;
+    CHECK(sv_finish(&v, 0, 16, 0) == 2);
+
     // The second detector sees a zoomed inset, while the output stays on the original screen.
     memset(&v, 0, sizeof(v));
     checker((View){373, 102, 144, 180}, 0);

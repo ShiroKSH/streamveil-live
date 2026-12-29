@@ -2,6 +2,7 @@
 #include "calibration.h"
 #include "character.h"
 #include "support.h"
+#include "fauna.h"
 
 static float low(float a, float b) { return a < b ? a : b; }
 static float high(float a, float b) { return a > b ? a : b; }
@@ -288,10 +289,21 @@ static void classify(const Veil *v, Crop *c)
     }
 }
 
+// This decision belongs to a single candidate. A pet in the room must
+// never disable the scene check or a separate region on the same frame.
+static int wildlife(const Veil *v, const Crop *c)
+{
+    if (c->art >= 1.f) return 0;
+    float score = sv_fauna[SV_CLASSES];
+    for (int i = 0; i < SV_CLASSES; i++) score += sv_fauna[i] * v->logits[i];
+    return score * sv_fauna_unit > 0.f;
+}
+
 void sv_classify(Veil *v, int index)
 {
     Crop *c = &v->crops[index];
     classify(v, c);
+    c->wildlife = wildlife(v, c);
     float score = sv_support[SV_CLASSES];
     for (int i = 0; i < SV_CLASSES; i++) score += sv_support[i] * v->logits[i];
     c->support = score * sv_support_unit;
@@ -464,7 +476,7 @@ static int excluded(const Veil *v, Detection d, int strict)
     if (d.crop < 0) return 0;
     Crop c = v->crops[d.crop];
     if (d.tentative && (!(c.support > 0) || c.clothing > 0 || c.possible_pet || c.mirrored)) return 1;
-    if (is_animal(c, d.score)) return 1;
+    if (is_animal(c, d.score) || (d.score < .7f && c.wildlife)) return 1;
     if (strict || d.score >= .7f || covered(d.label)) return 0;
     if (c.rated_safe || ((c.mirrored || c.possible_pet) && d.score < .65f)) return 1;
     for (int j = 0; j < v->recent_count; j++) {
@@ -555,7 +567,7 @@ int sv_blood_finish(Veil *v, int masks, int i)
     if (v->blocked & SV_BLOOD) return masks;
     Crop c = v->stain_context;
     classify(v, &c);
-    if (is_animal(c, .6f) || c.possible_pet) return masks;
+    if (is_animal(c, .6f) || c.possible_pet || wildlife(v, &c)) return masks;
     if (masks >= SV_MAX_BOXES) return cover_scene(v);
     v->masks[masks++] = normalized(v->stains[i], v->view, .08f);
     return masks;

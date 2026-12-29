@@ -29,7 +29,7 @@ typedef struct { int x, y, w, h; } View;
 typedef struct {
     int x, y, w, h;
     float pig, art, animal, clothing;
-    int rated_safe, mirrored, possible_pet;
+    int rated_safe, mirrored, possible_pet, wildlife;
     float support;
 } Crop;
 typedef struct { Rect rect, detection; int label, remaining; } Track;
