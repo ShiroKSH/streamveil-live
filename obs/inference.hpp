@@ -1,0 +1,30 @@
+#pragma once
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include "veil.h"
+
+namespace streamveil {
+struct Options {
+    float threshold = .28f;
+    float padding = .30f;
+    int style = 0;
+    int strength = 20;
+    bool strict = false;
+    bool scene = true;
+    bool operator==(const Options &) const = default;
+};
+
+class Inference {
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+public:
+    explicit Inference(const std::filesystem::path &data);
+    ~Inference();
+    std::string adapter() const;
+    int run(Veil &, View, const Options &, int elapsed_ms);
+};
+
+void close_runtime();
+}

@@ -1,0 +1,216 @@
+#include <obs.h>
+#include <graphics/vec4.h>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+constexpr uint32_t W = 1280, H = 720;
+static std::vector<uint8_t> pixels(W * H * 4);
+static gs_texture_t *texture;
+static gs_texture_t *empty_scene;
+static std::atomic<bool> alternate{false};
+static std::vector<size_t> covered;
+static unsigned masked_frames, clear_frames, mismatched;
+static std::mutex guard;
+static std::condition_variable changed;
+static std::vector<uint8_t> last(W * H * 4);
+static unsigned frames = 0, light = 0, first_light = 0, consecutive = 0;
+
+static void collect(void *, video_data *frame)
+{
+    std::lock_guard lock(guard);
+    ++frames;
+    for (unsigned y = 0; y < H; y++)
+        memcpy(last.data() + W * 4 * y, frame->data[0] + y * frame->linesize[0], W * 4);
+    for (size_t i = 0; i < last.size(); i += 4) std::swap(last[i], last[i+2]);
+    int peak = 0;
+    for (size_t i = 0; i < last.size(); i += 512) peak = std::max(peak, int(last[i]));
+    if (peak > 80) {
+        if (alternate) {
+            unsigned dark = 0, plain = 0;
+            for (auto k : covered) {
+                dark += last[k] < 23 && last[k+1] < 23 && last[k+2] < 23;
+                plain += last[k] > 225 && last[k+1] > 225 && last[k+2] > 225;
+            }
+            if (plain == covered.size()) ++clear_frames;
+            else if (dark * 10 >= covered.size() * 9) ++masked_frames;
+            else ++mismatched;
+        }
+        ++light;
+        if (!first_light) first_light = frames;
+        ++consecutive;
+    } else {
+        consecutive = 0;
+    }
+    changed.notify_all();
+}
+
+static bool wait_for(unsigned count, bool lit)
+{
+    std::unique_lock lock(guard);
+    unsigned start = frames;
+    consecutive = 0;
+    return changed.wait_for(lock, 25s, [&] {
+        return frames >= start + count && (!lit || consecutive >= 10);
+    });
+}
+
+static void output(const fs::path &path)
+{
+    std::lock_guard lock(guard);
+    if (!std::ofstream(path, std::ios::binary).write(reinterpret_cast<char *>(last.data()), last.size()))
+        throw std::runtime_error("Cannot write test frame");
+}
+
+static void register_pattern()
+{
+    obs_source_info s{};
+    s.id = "streamveil_test_pattern";
+    s.type = OBS_SOURCE_TYPE_INPUT;
+    s.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW;
+    s.get_name = [](void *) { return "Test pattern"; };
+    s.create = [](obs_data_t *, obs_source_t *self) -> void * {
+        obs_enter_graphics();
+        const uint8_t *ptr = pixels.data();
+        texture = gs_texture_create(W, H, GS_RGBA, 1, &ptr, 0);
+        std::vector<uint8_t> blank(pixels.size(), 255);
+        ptr = blank.data();
+        empty_scene = gs_texture_create(W, H, GS_RGBA, 1, &ptr, 0);
+        obs_leave_graphics();
+        return self;
+    };
+    s.destroy = [](void *) {
+        obs_enter_graphics();
+        gs_texture_destroy(texture);
+        gs_texture_destroy(empty_scene);
+        obs_leave_graphics();
+    };
+    s.get_width = [](void *) { return W; };
+    s.get_height = [](void *) { return H; };
+    s.video_render = [](void *, gs_effect_t *) {
+        auto effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
+        static unsigned sequence;
+        auto current = alternate && ++sequence % 2 ? empty_scene : texture;
+        gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), current);
+        while (gs_effect_loop(effect, "Draw")) gs_draw_sprite(current, 0, W, H);
+    };
+    obs_register_source(&s);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 3) {
+        puts("obs_test DIRECTORY OUTPUT_DIRECTORY [FRAME_1280x720.rgba [--alternate] | --broken]");
+        return 2;
+    }
+    bool broken = argc > 3 && std::string(argv[3]) == "--broken";
+    bool sample = argc > 3 && !broken;
+    if (sample) {
+        if (!std::ifstream(argv[3], std::ios::binary).read(reinterpret_cast<char *>(pixels.data()), pixels.size())) return 2;
+    } else {
+        for (size_t i = 0; i < pixels.size(); i += 4) {
+            pixels[i] = 170;
+            pixels[i+1] = 55;
+            pixels[i+2] = 110;
+            pixels[i+3] = 255;
+        }
+    }
+    fs::path root = fs::absolute(argv[1]), dest = fs::absolute(argv[2]);
+    fs::create_directories(dest);
+    if (!obs_startup("ru-RU", nullptr, nullptr)) return 3;
+    printf("OBS %s\n", obs_get_version_string());
+    obs_audio_info ai{48000, SPEAKERS_STEREO};
+    if (!obs_reset_audio(&ai)) return 3;
+    obs_video_info vi{};
+    vi.graphics_module = "libobs-d3d11";
+    vi.fps_num = 60;
+    vi.fps_den = 1;
+    vi.base_width = vi.output_width = W;
+    vi.base_height = vi.output_height = H;
+    vi.output_format = VIDEO_FORMAT_BGRA;
+    vi.colorspace = VIDEO_CS_709;
+    vi.range = VIDEO_RANGE_FULL;
+    vi.scale_type = OBS_SCALE_BILINEAR;
+    if (obs_reset_video(&vi) != OBS_VIDEO_SUCCESS) return 4;
+    obs_module_t *module = nullptr;
+    auto bin = (root / "bin/64bit/streamveil.dll").generic_string();
+    auto data = (root / "data").generic_string();
+    if (obs_open_module(&module, bin.c_str(), data.c_str()) != MODULE_SUCCESS || !obs_init_module(module)) return 5;
+    register_pattern();
+    auto source = obs_source_create("streamveil_test_pattern", "Pattern", nullptr, nullptr);
+    auto filter = obs_source_create("streamveil", "Test", nullptr, nullptr);
+    if (!source || !filter) return 6;
+    obs_source_filter_add(source, filter);
+    obs_add_raw_video_callback(nullptr, collect, nullptr);
+    obs_set_output_source(0, source);
+    bool ok = wait_for(broken ? 180 : 30, !broken);
+    auto props = obs_source_properties(filter);
+    std::string state = obs_property_description(obs_properties_get(props, "state"));
+    printf("State %s\n", state.c_str());
+    if (broken) ok &= state == obs_module_get_locale_text(module, "Error");
+    else ok &= state.find("DirectML") != std::string::npos;
+    obs_properties_destroy(props);
+    auto settings = obs_data_create();
+    if (!broken) {
+        output(dest / "blur.rgba");
+        if (!sample) {
+            std::lock_guard lock(guard);
+            printf("RGB %u %u %u\n", last[0], last[1], last[2]);
+            ok &= abs(int(last[0]) - 170) < 4 && abs(int(last[1]) - 55) < 4 && abs(int(last[2]) - 110) < 4;
+        } else {
+            for (int i = 1; i <= 2; i++) {
+                obs_data_set_int(settings, "style", i);
+                obs_source_update(filter, settings);
+                ok &= wait_for(30, true);
+                output(dest / (i == 1 ? "mosaic.rgba" : "solid.rgba"));
+            }
+            if (argc > 4 && std::string(argv[4]) == "--alternate") {
+                {
+                    std::lock_guard lock(guard);
+                    for (size_t k = 0; k < last.size(); k += 4 * 13) {
+                        if (last[k] < 23 && last[k+1] < 23 && last[k+2] < 23 &&
+                            pixels[k] > 65 && pixels[k+1] < 215)
+                            covered.push_back(k);
+                    }
+                    alternate = true;
+                }
+                ok &= wait_for(180, true);
+                std::lock_guard lock(guard);
+                alternate = false;
+                printf("Regions sampled %zu, masked %u, clear %u, mismatched %u\n",
+                       covered.size(), masked_frames, clear_frames, mismatched);
+                ok &= covered.size() > 25 && masked_frames > 20 && clear_frames > 20 && !mismatched;
+            }
+        }
+        obs_data_set_bool(settings, "blackout", true);
+        obs_source_update(filter, settings);
+        ok &= wait_for(12, false);
+        output(dest / "blackout.rgba");
+    }
+    {
+        std::lock_guard lock(guard);
+        printf("Frames %u, visible %u, first visible %u\n", frames, light, first_light);
+        ok &= broken ? light == 0 : (first_light >= 3 && light > 0);
+        for (size_t i = 0; i < last.size(); i += 4)
+            if (last[i] > 22 || last[i+1] > 22 || last[i+2] > 22) ok = false;
+    }
+    obs_remove_raw_video_callback(collect, nullptr);
+    obs_set_output_source(0, nullptr);
+    obs_source_filter_remove(source, filter);
+    obs_data_release(settings);
+    obs_source_release(filter);
+    obs_source_release(source);
+    obs_wait_for_destroy_queue();
+    obs_shutdown();
+    puts(ok ? "OBS pipeline passed" : "OBS pipeline failed");
+    return ok ? 0 : 7;
+}

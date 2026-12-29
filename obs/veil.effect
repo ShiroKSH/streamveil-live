@@ -1,0 +1,74 @@
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform texture2d blurred;
+uniform texture2d regions;
+uniform float2 step_uv;
+uniform int style;
+
+sampler_state linear_sampler {
+    Filter = Linear;
+    AddressU = Clamp;
+    AddressV = Clamp;
+};
+
+sampler_state point_sampler {
+    Filter = Point;
+    AddressU = Clamp;
+    AddressV = Clamp;
+};
+
+struct Vertex {
+    float4 pos : POSITION;
+    float2 uv : TEXCOORD0;
+};
+
+Vertex transform_vertex(Vertex v)
+{
+    v.pos = mul(float4(v.pos.xyz, 1.0), ViewProj);
+    return v;
+}
+
+float4 shrink(Vertex v) : TARGET
+{
+    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+    for (int j = 0; j < 4; ++j)
+        for (int i = 0; i < 4; ++i)
+            sum += image.Sample(linear_sampler, v.uv + (float2(i, j) - 1.5) * step_uv * 0.25);
+    return sum * 0.0625;
+}
+
+float4 compose(Vertex v) : TARGET
+{
+    if (regions.Sample(point_sampler, v.uv).r < 0.5)
+        return image.Sample(linear_sampler, v.uv);
+    if (style == 2)
+        return float4(0.038, 0.045, 0.055, 1.0);
+    if (style == 1)
+        return float4(blurred.Sample(point_sampler, v.uv).rgb, 1.0);
+    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+    for (int j = -1; j <= 1; ++j) {
+        for (int i = -1; i <= 1; ++i) {
+            float weight = (2.0 - abs(float(i))) * (2.0 - abs(float(j)));
+            sum += weight * blurred.Sample(linear_sampler, v.uv + float2(i, j) * step_uv);
+        }
+    }
+    return float4(sum.rgb * 0.0625, 1.0);
+}
+
+technique Shrink
+{
+    pass
+    {
+        vertex_shader = transform_vertex(v);
+        pixel_shader = shrink(v);
+    }
+}
+
+technique Compose
+{
+    pass
+    {
+        vertex_shader = transform_vertex(v);
+        pixel_shader = compose(v);
+    }
+}
