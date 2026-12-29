@@ -1,3 +1,5 @@
+export {blockedSite, watchTab} from "./visibility.js";
+
 export async function capture(tab, video, signal) {
   if (!/^\d+$/.test(tab) || !globalThis.chrome?.tabCapture)
     throw new Error("Откройте нужную вкладку и нажмите на значок StreamVeil в панели расширений.");

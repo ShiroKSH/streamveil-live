@@ -17,10 +17,10 @@ enum {
 enum {
     SV_CHEST = 1, SV_NIPPLES = 2, SV_FEMALE = 4, SV_MALE = 8, SV_REAR = 16,
     SV_CLOTHING = 32, SV_TORSO = 64, SV_BLOOD = 128, SV_VIOLENCE = 256,
-    SV_ADULT = 512, SV_SECOND = 1024,
+    SV_ADULT = 512, SV_SECOND = 1024, SV_PAGES = 2048,
     SV_EXPOSED = SV_CHEST | SV_NIPPLES | SV_FEMALE | SV_MALE | SV_REAR,
     SV_BODY = SV_EXPOSED | SV_TORSO | SV_CLOTHING,
-    SV_DEFAULT = SV_EXPOSED | SV_CLOTHING | SV_BLOOD | SV_VIOLENCE | SV_ADULT | SV_SECOND
+    SV_DEFAULT = SV_EXPOSED | SV_CLOTHING | SV_BLOOD | SV_VIOLENCE | SV_ADULT | SV_SECOND | SV_PAGES
 };
 
 typedef struct { float left, top, right, bottom; } Rect;
@@ -32,7 +32,7 @@ typedef struct {
     int rated_safe, mirrored, possible_pet, wildlife;
     float support;
 } Crop;
-typedef struct { Rect rect, detection; int label, remaining; } Track;
+typedef struct { Rect rect, detection; int label, remaining; float vx, vy; } Track;
 typedef struct {
     Rect rect;
     int kind, remaining;
@@ -61,8 +61,11 @@ typedef struct {
     Rect stains[SV_MAX_CROPS];
     Crop stain_context;
     unsigned char previous[40 * 24];
-    View scene_view, second_view;
-    int graphic, blocked;
+    View scene_view, second_view, media, detail, anchor;
+    float risk, score, strongest, rating, supported, motion, player, support;
+    Rect first;
+    int graphic, blocked, fresh, clustered, local, broad, hold, focused, portrait, inset_hold;
+    int observed;
 } Veil;
 
 // Both frontends must pass an RGBA frame scaled into the centered view.
@@ -85,12 +88,17 @@ void sv_rate(Veil *v, int index);
 void sv_reset(Veil *v);
 int sv_finish(Veil *v, float padding, int elapsed_ms, int strict);
 
-// Only run the scene fallback when local analysis returned zero masks.
+// Scene decisions can extend local protection. Disabled body zones always take precedence.
 enum { SV_CLEAR = 0, SV_COVER = 1, SV_CONTEXT = 2, SV_RATING = 3 };
+int sv_scene_needed(Veil *v, int masks);
+int sv_pages_enabled(const Veil *v);
+void sv_layout(Veil *v);
 void sv_scene_input(Veil *v);
+int sv_detail_input(Veil *v, int index);
 int sv_scene_check(Veil *v);
 int sv_scene_confirm(Veil *v);
 int sv_scene_rate(Veil *v);
+int sv_combine(Veil *v, int masks, int decision, int elapsed_ms, int cues);
 
 #ifdef __cplusplus
 }

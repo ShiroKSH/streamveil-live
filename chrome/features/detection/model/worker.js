@@ -8,6 +8,7 @@ const textContext = page.getContext("2d", {alpha: false, willReadFrequently: tru
 const failed = message => self.postMessage({error: message});
 let state, detector, guard, rating, scene, image, patch, illustration, lastTime = 0, lastEpoch = -1;
 let second, blood, text, read, square, small, documentImage, words;
+let headerImage, headerWords;
 
 async function session(name, extra = {}) {
   const config = {
@@ -53,6 +54,10 @@ async function start() {
   small = tensor(state.patch(), 192, 320);
   documentImage = tensor(state.text_image(), 736, 1280);
   words = tensor(state.words(), 48, 320, 8);
+  state.select_header(1);
+  headerImage = tensor(state.text_image(), 736, 1280);
+  headerWords = tensor(state.words(), 48, 320, 8);
+  state.select_header(0);
   await infer(detector, "images", "output0", image, state.predictions(), 19 * 5040);
   await infer(guard, "pixel_values", "logits", patch, state.logits(), 1000);
   await infer(rating, "input", "output", illustration, state.logits(), 3);
@@ -83,7 +88,6 @@ async function infer(net, input, output, tensor, offset, length) {
 
 async function checkScene() {
   const CONTEXT = 2, RATING = 3;
-  state.scene_input();
   await infer(scene, "image", "probabilities", patch, state.logits(), 3);
   let decision = state.scene_check();
   if (decision === CONTEXT) {
@@ -129,34 +133,51 @@ async function checkBlood(n) {
   return n;
 }
 
-async function redact(bitmap, mode) {
+async function readPage(mode, source, crops) {
+  const rgba = textContext.getImageData(0, 0, page.width, page.height).data;
+  new Uint8Array(state.memory.buffer, state.page(), rgba.length).set(rgba);
+  const cached = state.private_match(mode);
+  if (cached >= 0) return;
+  if (mode & (255 | 512 | 1024)) {
+    state.private_input();
+    await infer(text, "x", "fetch_name_0", source, state.scores(), page.width * page.height);
+  }
+  state.lines(mode);
+  while (state.batch()) {
+    await infer(read, "x", "fetch_name_0", crops, state.values(), 8 * 40 * 852);
+    state.recognize();
+  }
+  state.redact();
+}
+
+async function redact(bitmap, mode, fine) {
+  const plan = state.header_plan(bitmap.width, bitmap.height, fine ? mode : 0);
   if (!mode) {
     state.private_reset();
     textContext.clearRect(0, 0, page.width, page.height);
     return new Float32Array(0);
   }
   textContext.drawImage(bitmap, 0, 0, page.width, page.height);
-  const rgba = textContext.getImageData(0, 0, page.width, page.height).data;
-  new Uint8Array(state.memory.buffer, state.page(), rgba.length).set(rgba);
-  const cached = state.private_match(mode);
-  if (cached >= 0) return new Float32Array(state.memory.buffer, state.locks(), cached * 4).slice();
-  if (mode & 255) {
-    state.private_input();
-    await infer(text, "x", "fetch_name_0", documentImage, state.scores(), page.width * page.height);
+  await readPage(mode, documentImage, words);
+  const tiles = new Int32Array(state.memory.buffer, plan, 25);
+  const count = tiles[24];
+  if (count) {
+    textContext.clearRect(0, 0, page.width, page.height);
+    for (let i = 0; i < count; ++i)
+      textContext.drawImage(bitmap, ...tiles.subarray(i * 8, i * 8 + 8));
+    state.select_header(1);
+    try { await readPage((mode & ~256) | 2048, headerImage, headerWords); }
+    finally { state.select_header(0); }
   }
-  state.lines(mode);
-  while (state.batch()) {
-    await infer(read, "x", "fetch_name_0", words, state.values(), 8 * 40 * 852);
-    state.recognize();
-  }
-  const n = state.redact();
-  return new Float32Array(state.memory.buffer, state.locks(), n * 4).slice();
+  const n = state.merge_locks();
+  return new Float32Array(state.memory.buffer, state.merged_locks(), n * 4).slice();
 }
 
 async function analyze({bitmap, config, epoch, sampleTime}) {
   const start = performance.now();
   if (epoch !== lastEpoch) state.reset_tracks();
   state.select_categories(config.categories);
+  const locks = await redact(bitmap, config.privacy, config.fine);
   let n = 0;
   if (state.body_enabled() || state.blood_enabled()) {
     const view = state.view(bitmap.width, bitmap.height);
@@ -170,13 +191,17 @@ async function analyze({bitmap, config, epoch, sampleTime}) {
     state.prepare(elapsed);
     if (state.body_enabled()) n = await checkBody(config, elapsed);
     if (state.blood_enabled()) n = await checkBlood(n);
-    if (!n && state.scene_enabled()) n = await checkScene();
+    if (state.scene_needed(n)) {
+      state.scene_input();
+      let decision = await checkScene();
+      for (let i = 0; !decision && state.detail_input(i); i++) decision = await checkScene();
+      n = state.combine(n, decision, elapsed);
+    }
   }
-  const locks = await redact(bitmap, config.privacy);
   lastTime = sampleTime;
   lastEpoch = epoch;
   const masks = new Float32Array(state.memory.buffer, state.masks(), n * 4).slice();
-  self.postMessage({bitmap, masks, locks, epoch, sampleTime, ms: performance.now() - start},
+  self.postMessage({bitmap, masks, locks, broad: Boolean(n && state.broad()), epoch, sampleTime, ms: performance.now() - start},
     [bitmap, masks.buffer, locks.buffer]);
 }
 

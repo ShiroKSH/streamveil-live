@@ -108,6 +108,7 @@ export function controls(form, apply) {
     const mode = Number(elements.privacy.value);
     const regions = choices.filter(item => Number(item.dataset.filter) < 128);
     elements.scene.disabled = regions.some(item => Number(item.dataset.filter) < 32 && !item.checked);
+    elements.pages.disabled = elements.scene.disabled || !elements.scene.checked;
     elements.violence.disabled = !elements.blood.checked;
     el("privateFields").hidden = mode !== 1;
     const qr = elements.qr.checked;
@@ -115,11 +116,17 @@ export function controls(form, apply) {
     el("textStatus").value = qr ? (mode ? status + ", QR" : "Только QR") : status;
     el("zoneStatus").value = elements.pin.checked ? "Вкл." : "Выкл.";
     el("bodyStatus").value = count(regions) + " из " + regions.length;
+    el("siteStatus").value = count([elements.telegram, elements.sites, elements.gambling]) + " из 3";
     const config = {
       style: Number(elements.namedItem("style").value),
       strict: elements.strict.checked,
       categories: flags(choices, "filter"),
-      privacy: [0, flags(fields, "private"), 128][mode] | (qr ? 256 : 0),
+      telegram: elements.telegram.checked,
+      sites: elements.sites.checked,
+      gambling: elements.gambling.checked,
+      fine: elements.fine.checked,
+      privacy: [0, flags(fields, "private"), 128][mode] | (qr ? 256 : 0) |
+        (elements.sites.checked ? 512 : 0) | (elements.gambling.checked ? 1024 : 0),
       zone: readZone()
     };
     for (const key of ["strength", "threshold", "padding"]) {
@@ -130,7 +137,7 @@ export function controls(form, apply) {
     }
     elements.strength.disabled = config.style === 2;
     config.enabled = regions.some(item => item.checked && item.name !== "clothing") ||
-      elements.blood.checked || Boolean(config.zone || config.privacy);
+      elements.blood.checked || Boolean(config.zone || config.privacy || config.telegram);
     return config;
   }
   const change = () => {

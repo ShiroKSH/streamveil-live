@@ -2,6 +2,7 @@
 #include <string.h>
 #include <math.h>
 #include "privacy.h"
+#include "calling_codes.h"
 #include "alphabet.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
@@ -49,6 +50,27 @@ int main(void)
     CHECK(sv_finish(&v, .25f, 60, 0) == 1);
     CHECK(sv_finish(&v, .25f, 70, 0) == 0);
 
+    // A missed frame extends forward from the last real measurement.
+    box(0, 2, .92f, 160, 192, 64, 36);
+    CHECK(sv_decode(&v, .28f, 0) == 1 && sv_finish(&v, .25f, 16, 0) == 1);
+    box(0, 2, .92f, 176, 192, 64, 36);
+    CHECK(sv_decode(&v, .28f, 0) == 1 && sv_finish(&v, .25f, 16, 0) == 1);
+    Rect last = v.masks[0];
+    memset(v.predictions, 0, sizeof(v.predictions));
+    CHECK(!sv_decode(&v, .28f, 0) && sv_finish(&v, .25f, 32, 0) == 1);
+    CHECK(v.masks[0].left == last.left && fabsf(v.masks[0].right - last.right - .05f) < .001f);
+    CHECK(!sv_finish(&v, .25f, 93, 0));
+    sv_select(&v, SV_DEFAULT);
+    v.media = (View){110,40,320,180};
+    CHECK(sv_combine(&v, 0, SV_COVER, 20, 0) == 1 && v.hold == 650);
+    CHECK(sv_combine(&v, 0, SV_COVER, 180, 0) == 1 && v.hold == 1500);
+    for (int i = 0; i < 14; ++i) CHECK(sv_combine(&v, 0, SV_CLEAR, 100, 0) == 1);
+    CHECK(!sv_combine(&v, 0, SV_CLEAR, 100, 0));
+    CHECK(sv_combine(&v, 0, SV_COVER, 20, 0) == 1);
+    sv_select(&v, SV_DEFAULT & ~SV_PAGES);
+    CHECK(!sv_combine(&v, 0, SV_CLEAR, 10, 3) && !v.hold);
+    memset(&v, 0, sizeof(v));
+    sv_prepare(&v, q, 16);
     box(0, 2, .45f, 300, 150, 100, 40);
     box(0, 3, .5f, 300, 150, 100, 40);
     CHECK(sv_decode(&v, .28f, 0) == 1 && v.found[0].label == 2);
@@ -153,6 +175,7 @@ int main(void)
     memset(&v, 0, sizeof(v));
     memset(v.rgba, 200, sizeof(v.rgba));
     sv_prepare(&v, q, 16);
+    sv_select(&v, SV_DEFAULT & ~SV_PAGES);
     sv_scene_input(&v);
     CHECK(fabsf(v.patch[0] - 200.f) < .001f);
     v.logits[1] = .83f;
@@ -326,7 +349,9 @@ int main(void)
         {"guest2025communityplayer", 0}, {"stream2025_monthly_example", SV_KEYS},
         {"demo20stream25placeholder", SV_KEYS},
         {"203.113.100.220", SV_IP}, {"ABC1234567890", 0}, {"1 234 567", 0},
-        {"0000 0000 0000 0000", SV_NUMBERS}, {"ima polzovatela", SV_IDENTITY},
+        {"0000 0000 0000 0000", SV_NUMBERS}, {"00 0000 0000 0000", SV_NUMBERS},
+        {"0000 0 0000", SV_NUMBERS},
+        {"ima polzovatela", SV_IDENTITY},
         {"CPU 37% GPU 40%", 0}, {"LIVE 18:45", 0}, {"2030-07-14", 0},
         {"1280 x 720", 0}, {"1920 x 1080 60 FPS", 0}, {"FPS 60", 0}, {"Scenes and sources", 0},
         {"@channel", 0}, {"hello @streamer thanks", 0}, {"abc1234567890", 0},
@@ -335,12 +360,26 @@ int main(void)
     for (size_t i = 0; i < sizeof(samples) / sizeof(*samples); i++) {
         const char *line = samples[i].line;
         int length = (int)strlen(line), kind = samples[i].kind;
+        if (!!sv_sensitive(line, length, SV_PRIVATE) != !!kind || sv_sensitive(line, length, SV_PRIVATE & ~kind))
+            fprintf(stderr, "Unexpected category at sample %zu (%s)\n", i, line);
         CHECK(!!sv_sensitive(line, length, SV_PRIVATE) == !!kind);
         CHECK(!sv_sensitive(line, length, SV_PRIVATE & ~kind));
         CHECK(!!sv_sensitive(line, length, kind) == !!kind);
         CHECK(sv_sensitive(line, length, SV_ALL_TEXT));
     }
+    int total_codes = 0;
     for (int prefix = 1; prefix <= 999; prefix++) {
+        if (sv_lengths[prefix]) {
+            ++total_codes;
+            for (int len = 0; len <= 20; len++) {
+                if (len && !(sv_lengths[prefix] & (1u << len))) continue;
+                char value[32];
+                int n = snprintf(value, sizeof(value), "+%d", prefix);
+                for (int k = 0; k < len; k++) value[n++] = '0' + k % 10;
+                CHECK(sv_sensitive(value, n, SV_PHONE) == SV_HIDE);
+                CHECK(!sv_sensitive(value, n, SV_PRIVATE & ~SV_PHONE));
+            }
+        }
         const char *formats[] = {"+%d0001234", "+%d (000) 123-45-67", "+%d.000.123.45.67",
                                  "+%d-000-123-45-67", "+ %d 00 0000 1234"};
         for (size_t j = 0; j < sizeof(formats) / sizeof(*formats); j++) {
@@ -351,6 +390,51 @@ int main(void)
             CHECK(!sv_sensitive(line, n, SV_PRIVATE & ~SV_PHONE));
         }
     }
+    CHECK(total_codes == 215);
+    CHECK(!sv_header(1280,720,SV_PRIVATE).count);
+    CHECK(!sv_header(3840,2160,SV_QR).count);
+    CHECK(sv_header(1920,1080,SV_PHONE).count == 2);
+    for (int w = 1367; w <= 8192; w += 7) {
+        Header plan = sv_header(w,1440,SV_IP);
+        CHECK(plan.count==2 || plan.count==3);
+        int right = 0;
+        for (int i = 0; i < plan.count; i++) {
+            View s = plan.tiles[i].src, d = plan.tiles[i].dst;
+            CHECK(s.x >= 0 && s.x <= right && s.x+s.w <= w);
+            CHECK(s.h <= 1440 && s.h >= 320);
+            CHECK(d.w == SV_DOC_W && d.y > 0 && d.y+d.h < SV_DOC_H);
+            right = s.x+s.w;
+            Locks crop = {0}, out = {0};
+            sv_lock(&crop, (Rect){.25f, (d.y+10.f)/SV_DOC_H, .5f, (d.y+20.f)/SV_DOC_H});
+            sv_header_locks(&plan, &crop, &out);
+            CHECK(out.count == 1 && out.boxes[0].left <= (s.x + s.w*.25f)/w);
+            CHECK(out.boxes[0].right >= (s.x + s.w*.5f)/w && out.boxes[0].bottom < .08f);
+        }
+        CHECK(right == w);
+    }
+    CHECK(sv_sensitive("203.0.2.19999", 13, SV_IP));
+    CHECK(sv_sensitive("192.0.2.-10", 11, SV_IP));
+    CHECK(sv_sensitive("00000000  search", 16, SV_PHONE));
+    CHECK(sv_sensitive("+7", 2, SV_PHONE));
+    CHECK(sv_sensitive("+44", 3, SV_PHONE));
+    CHECK(!sv_sensitive("+7", 2, SV_NUMBERS));
+    CHECK(sv_cue("192.000000", 10, SV_IP) & SV_IP_HEAD);
+    CHECK(sv_cue(":8080/page", 10, SV_IP) & SV_IP_TAIL);
+    CHECK(sv_cue("x.ahen.me", 9, SV_SITES) & SV_SITE_HOST);
+    CHECK(!sv_cue("x.ahen.me", 9, SV_PRIVATE));
+    CHECK(!sv_cue("ordinary tabs", 13, SV_SITES));
+    sv_private_reset(&page);
+    page.mode = SV_SITES;
+    page.count = 1;
+    page.current[0] = (Line){{30, 20, 90, 14}, 0, 0, SV_SITE_HOST};
+    sv_redact(&page);
+    CHECK(page.locks.count == 1 && page.locks.boxes[0].right == 1 && page.locks.boxes[0].bottom == 1);
+    sv_private_reset(&page);
+    page.mode = SV_SITES;
+    page.count = 1;
+    page.current[0] = (Line){{30, 510, 90, 14}, 0, 0, SV_SITE_HOST};
+    sv_redact(&page);
+    CHECK(!page.cues && !page.locks.count);
     const char key_title[] = "kluc translacii";
     CHECK(sv_sensitive(key_title, sizeof(key_title)-1, SV_KEYS) == (SV_LABEL | SV_HIDE));
     const char mixed[] = "mail@example.org 192.0.2.11";

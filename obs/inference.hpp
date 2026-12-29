@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include "privacy.h"
+#include "guard.hpp"
 
 namespace streamveil {
 struct Options {
@@ -16,6 +17,8 @@ struct Options {
     int privacy = SV_PRIVATE | SV_QR;
     int x = 0, y = 0, w = 0, h = 0;
     bool pin = false;
+    WindowOptions windows;
+    bool fine = true;
     bool operator==(const Options &) const = default;
 };
 
@@ -26,7 +29,7 @@ public:
     explicit Inference(const std::filesystem::path &data);
     ~Inference();
     std::string adapter() const;
-    int run(Veil &, View, const Options &, int elapsed_ms);
+    int run(Veil &, View, const Options &, int elapsed_ms, int cues = 0);
     void redact(Privacy &, int mode);
 };
 

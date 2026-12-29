@@ -1,5 +1,6 @@
 #include "privacy.h"
 #include "field_variants.h"
+#include "calling_codes.h"
 
 static int digit(char c) { return c >= '0' && c <= '9'; }
 static int alpha(char c) { return c >= 'a' && c <= 'z'; }
@@ -85,6 +86,47 @@ static int field(const char *key, int mode)
     return 0;
 }
 
+static int contains(const char *s, const char *part)
+{
+    for (; *s; s++) {
+        int k = 0;
+        while (part[k] && s[k] == part[k]) k++;
+        if (!part[k]) return 1;
+    }
+    return 0;
+}
+
+// A port next to an address can lose its colon or a dot in small fonts.
+// Require extra structure before accepting an incomplete four-octet match.
+static int endpoint(const char *s, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (!digit(s[i]) || (i && (digit(s[i-1]) || s[i-1] == '+'))) continue;
+        int lengths[4] = {0}, ports = 0, dots = 0, j = i;
+        while (j < n && digit(s[j])) {
+            while (j < n && digit(s[j])) { ++lengths[dots]; j++; }
+            if (dots == 3 || j+1 >= n || !digit(s[j+1]) || (s[j] != '.' && s[j] != ',')) break;
+            ++j;
+            ++dots;
+        }
+        if (j < n && s[j] == ':') {
+            j++;
+            while (j < n && digit(s[j])) { ports++; j++; }
+        }
+        int path = j < n && s[j] == '/';
+        int count = lengths[0]+lengths[1]+lengths[2]+lengths[3];
+        if (lengths[0] > 4 || !dots || count < 4) continue;
+        if (dots == 3 && lengths[1] <= 3 && lengths[2] <= 3 &&
+            (lengths[3] >= 4 && lengths[3] <= 8)) return 1;
+        if (dots >= 2 && ports >= 3 && ports <= 5 && count >= 5 && count <= 13 &&
+            (dots == 3 || path || lengths[2] > 2 || lengths[0] == 3)) return 1;
+        if (!ports && dots == 2 && lengths[0] <= 3 && lengths[1] <= 3 && lengths[2] >= 5 &&
+            lengths[2] <= 9 && count >= 9) return 1;
+        if (path && dots >= 1 && count >= 7 && (ports || lengths[dots] >= 5)) return 1;
+    }
+    return 0;
+}
+
 static int address(const char *s, int n)
 {
     for (int i = 0; i < n; ++i) {
@@ -100,6 +142,7 @@ static int address(const char *s, int n)
             }
             if (j == n || (s[j] != '.' && s[j] != ',')) break;
             j++;
+            if (j + 1 < n && s[j] == '-' && digit(s[j+1])) j++;
         }
     }
     for (int i = 0; i < n;) {
@@ -117,6 +160,119 @@ static int address(const char *s, int n)
         if ((colons >= 4 && letters >= 4) || (pair && letters > 0)) return 1;
         if (start && s[start-1] == '[' && colons && letters >= 6 &&
             (colons >= 2 || (i < n && (s[i] == ']' || s[i] == '=')))) return 1;
+    }
+    return endpoint(s, n);
+}
+
+static int country_length(const char *s, int n, int digits, int partial)
+{
+    int code = 0, used = 0;
+    for (int j = 0; j < n && used < 3; j++) {
+        if (!digit(s[j])) continue;
+        code = code * 10 + (s[j] - '0');
+        ++used;
+        int length = digits - used;
+        if (code > 0 && sv_lengths[code] && length >= 0 && length <= 20) {
+            unsigned bits = sv_lengths[code] >> length;
+            if (partial ? bits != 0 : bits & 1u) return 1;
+        }
+    }
+    return 0;
+}
+
+// The browser often puts a magnifier and an action label on the same line.
+// Keep counters in usernames and numbers embedded in ordinary prose visible.
+static int action(const char *key)
+{
+    return contains(key,"andeks") || contains(key,"alisu") || contains(key,"sprosi") ||
+           contains(key,"naiti") || contains(key,"search") || contains(key,"google");
+}
+
+static int host(const char *s, int n, const char *name)
+{
+    for (int i = 0; i < n; i++) {
+        if (i && (alpha(s[i-1]) || digit(s[i-1]) || s[i-1] == '-' || s[i-1] == '@')) continue;
+        int j = 0;
+        while (i+j < n && name[j] && s[i+j] == name[j]) ++j;
+        if (!name[j] && (i+j == n || (!alpha(s[i+j]) && !digit(s[i+j]) &&
+                                      s[i+j] != '.' && s[i+j] != '-'))) return 1;
+    }
+    return 0;
+}
+
+int sv_cue(const char *s, int n, int mode)
+{
+    if (n < 2 || n > SV_STEPS) return 0;
+    char key[SV_STEPS+1], lower[SV_STEPS];
+    int k = 0, digits = 0, letters = 0, bits = 0;
+    for (int i = 0; i < n; i++) {
+        char ch = s[i];
+        if (ch >= 'A' && ch <= 'Z') ch += 'a'-'A';
+        lower[i] = ch;
+        letters += alpha(ch);
+        digits += digit(ch);
+        if (alpha(ch) || digit(ch) || ch == '.') key[k++] = ch;
+    }
+    key[k] = 0;
+    if (mode & SV_SITES) {
+        if (contains(key,"porn") || contains(key,"hentai")) bits |= SV_SITE_WORD;
+        if (contains(key,"pornhub") || contains(key,"hanime") || contains(key,"xvideos") ||
+            contains(key,"xhamster")) bits |= SV_SITE_BRAND;
+        if (host(lower,n,"pornhub.com") || host(lower,n,"pornhub.org") || host(lower,n,"xvideos.com") ||
+            host(lower,n,"xhamster.com") || host(lower,n,"hanime.tv") || host(lower,n,"x.ahen.me"))
+            bits |= SV_SITE_HOST;
+    }
+    if ((mode & SV_GAMBLING) &&
+        (host(lower,n,"stake.com") || host(lower,n,"rollbit.com") || host(lower,n,"duelbits.com") ||
+         host(lower,n,"roobet.com") || host(lower,n,"blaze.com") || host(lower,n,"gamdom.com")))
+        bits |= SV_SITE_HOST;
+    if (mode & SV_PHONE) {
+        if (action(key)) bits |= SV_QUERY;
+        if (digits >= 6 && digits <= 11 && letters <= 1) bits |= SV_DIGITS;
+    }
+    if (mode & SV_IP) {
+        int j = n, dots = 0, tail = 0, colon = 0;
+        while (j > 0) {
+            char ch = s[--j];
+            if (ch == '.' || ch == ',') dots++;
+            else if (ch == ':') colon++;
+            else if (digit(ch)) tail++;
+            else break;
+        }
+        if (tail >= 4 && tail <= 15 && dots && dots <= 3 && colon <= 1) bits |= SV_IP_HEAD;
+        int run = 0;
+        dots = colon = 0;
+        for (j = 0; j < n; j++) {
+            if (s[j] == '.' || s[j] == ',') ++dots;
+            else if (s[j] == ':') ++colon;
+            else if (digit(s[j])) ++run;
+            else break;
+        }
+        if (run >= 3 && run <= 12 && (colon || dots) &&
+            ((j < n && s[j] == '/') || (colon && dots && run >= 5))) bits |= SV_IP_TAIL;
+    }
+    return bits;
+}
+
+static int suggestion(const char *s, int n, const char *key)
+{
+    int search = action(key);
+    for (int i = 0; i < n; i++) {
+        if (!digit(s[i]) || (i && (digit(s[i-1]) || alpha(s[i-1]) || s[i-1] == ':'))) continue;
+        int j = i;
+        while (j < n && digit(s[j])) ++j;
+        int count = j-i;
+        if (count >= 6 && count <= 11 && (j == n || s[j] == ' ' || s[j] == '-')) {
+            if (search) return 1;
+            int space = j;
+            while (j < n && s[j] == ' ') ++j;
+            if (i == 0 && j < n && j-space >= 2 && alpha(s[j])) return 1;
+        }
+    }
+    if (search) {
+        int digits = 0;
+        for (int i = 0; i < n && i < 13; i++) digits += digit(s[i]);
+        if (digits >= 5) return 1;
     }
     return 0;
 }
@@ -147,6 +303,8 @@ static int numbers(const char *s, int n, int mode)
             } else break;
             ++i;
         }
+        if (plus && digits && digits < 6 && (mode & SV_PHONE) && i == n &&
+            country_length(s+first, i-first, digits, 1)) return SV_HIDE;
         if (attached || digits < 6 || (!plus && dots == 3 && groups == 4)) continue;
         // A short local number has no dialling prefix. Require a standalone
         // value so that counters embedded in chat and usernames stay readable.
@@ -163,16 +321,25 @@ static int numbers(const char *s, int n, int mode)
             if ((groups == 4 && date) || (groups == 3 && digits >= 9 &&
                 (size[0] == 4 || size[0] == 2))) continue;
         }
-        int international = plus || (digits >= 10 && first + 2 < n &&
-            s[first] == '0' && s[first+1] == '0' &&
-            (size[0] == 2 || (digit(s[first+2]) && s[first+2] != '0')));
-        int local = (groups == 1 && digits >= 7 && digits <= 9) ||
+        int international = plus;
+        if (digits >= 10 && s[first] == '0' && s[first+1] == '0') {
+            int next = first+2;
+            while (next < i && !digit(s[next])) ++next;
+            international |= next < i && s[next] != '0';
+        }
+        int local = (groups == 1 && digits >= 6 && digits <= 9) ||
+                    (groups == 2 && size[0] >= 2 && size[0] <= 4 && size[1] >= 3 && size[1] <= 5) ||
+                    (groups == 3 && size[0] == 2 && size[1] == 2 && (size[2] == 2 || size[2] == 3)) ||
                     (groups == 3 && size[0] == 3 &&
                      ((size[1] == 2 && size[2] == 2) || (size[1] == 3 && size[2] == 3))) ||
                     (groups == 2 && (size[0] == 3 || size[0] == 4) && size[1] == 4);
-        if (international || local || digits == 10 || digits == 11) {
+        int known = digits >= 12 && digits <= 15 && s[first] != '0' && groups <= 3 &&
+                    country_length(s+first,i-first,digits,0);
+        if (international || local || known || digits == 10 || digits == 11) {
             if (mode & SV_PHONE) return SV_HIDE;
-        } else if ((digits >= 12 || digits == 9) && (mode & SV_NUMBERS)) return SV_HIDE;
+            if (international) continue;
+        }
+        if ((digits >= 12 || (digits == 9 && !local)) && !plus && (mode & SV_NUMBERS)) return SV_HIDE;
     }
     return 0;
 }
@@ -223,6 +390,7 @@ int sv_sensitive(const char *s, int length, int mode)
         }
     }
     if ((mode & SV_IP) && address(compact, n)) return SV_HIDE;
+    if ((mode & SV_PHONE) && suggestion(s, length, key)) return SV_HIDE;
     if ((mode & (SV_PHONE | SV_NUMBERS)) && numbers(s, length, mode)) return SV_HIDE;
     if (opaque && (mode & SV_KEYS)) return SV_HIDE;
     return 0;

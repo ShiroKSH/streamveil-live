@@ -2,6 +2,10 @@
 
 Copyright 2026 ShiroKSH. StreamVeil is available under the GNU Affero General Public License, version 3. Source and build instructions are at https://github.com/ShiroKSH/streamveil.
 
+## Telephone numbering
+
+The local calling code and national length table is derived from [libphonenumber v9.0.46](https://github.com/google/libphonenumber/blob/v9.0.46/resources/PhoneNumberMetadata.xml), Copyright (C) 2009 The Libphonenumber Authors, Apache-2.0. StreamVeil combines territories sharing a calling code into a length bitset. It does not include subscriber data.
+
 ## Models
 
 The second detector uses the unmodified [real and anime YOLO11n model](https://huggingface.co/Perfectfox256/hotscreen-detection-models/tree/8134f9ea866820684cdb9f022a5ce3d306bed0a2/yolo-07-2025) from HotScreen by Perfectfox256, AGPL-3.0. StreamVeil learns its own calibration for overlapping detections.

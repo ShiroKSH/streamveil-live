@@ -3,6 +3,7 @@
 #include "character.h"
 #include "support.h"
 #include "fauna.h"
+#include "player.h"
 
 static float low(float a, float b) { return a < b ? a : b; }
 static float high(float a, float b) { return a > b ? a : b; }
@@ -34,6 +35,8 @@ View sv_view(int w, int h)
 void sv_reset(Veil *v)
 {
     v->track_count = v->recent_count = 0;
+    v->hold = v->broad = v->inset_hold = v->observed = 0;
+    v->anchor = (View){0};
 }
 
 static int scene_changed(Veil *v);
@@ -42,7 +45,13 @@ void sv_prepare(Veil *v, View view, int elapsed_ms)
 {
     v->hint_count = 0;
     v->second_view.w = 0;
-    if (scene_changed(v) || elapsed_ms > 180 || v->view.w != view.w || v->view.h != view.h) sv_reset(v);
+    v->fresh = v->clustered = v->local = v->broad = v->focused = 0;
+    v->portrait = v->graphic = 0;
+    v->risk = v->score = v->strongest = v->rating = v->supported = 0;
+    v->support = v->player = -100.f;
+    v->media = v->detail = (View){0};
+    if (scene_changed(v) || elapsed_ms > 500 || v->view.w != view.w || v->view.h != view.h) sv_reset(v);
+    if (elapsed_ms > 180) v->track_count = v->recent_count = 0;
     v->view = view;
     for (int i = 0; i < SV_PIXELS; ++i) {
         v->image[i] = v->rgba[i * 4] * (1.f / 255.f);
@@ -396,7 +405,20 @@ void sv_scene_input(Veil *v)
     View q = v->view;
     int h = bars(v, q, 1), w = bars(v, q, 0);
     v->scene_view = (View){q.x + w, q.y + h, q.w - 2 * w, q.h - 2 * h};
+    if (sv_pages_enabled(v)) sv_layout(v);
     resize_patch(v, whole(v->scene_view), SV_SIDE, 1);
+}
+
+int sv_detail_input(Veil *v, int index)
+{
+    if (!sv_pages_enabled(v) || !v->media.w || index < 0 || index > (v->portrait ? 2 : 1)) return 0;
+    View q = index == 0 ? v->media : v->detail;
+    if (index == 2) q.y = v->media.y;
+    if (!q.w || !q.h) return 0;
+    v->scene_view = q;
+    v->focused = 1;
+    resize_patch(v, whole(q), SV_SIDE, 1);
+    return 1;
 }
 
 // The scene model cannot identify which body part or type of injury it saw.
@@ -407,13 +429,23 @@ int sv_scene_enabled(const Veil *v)
            !(v->blocked & (SV_VIOLENCE | SV_BLOOD));
 }
 
+int sv_scene_needed(Veil *v, int masks)
+{
+    v->local = masks;
+    if (masks) v->first = v->masks[0];
+    return !masks ? sv_scene_enabled(v) : !(v->blocked & (SV_ADULT | SV_EXPOSED));
+}
+
 int sv_scene_check(Veil *v)
 {
     // SwiftFormer output order is graphic violence, sexual content, safe.
     if (!probabilities(v->logits)) return cover_scene(v);
-    v->graphic = !(v->blocked & (SV_VIOLENCE | SV_BLOOD)) && v->logits[0] >= .92f;
-    if (!v->graphic && ((v->blocked & (SV_ADULT | SV_EXPOSED)) || v->logits[1] < .90f))
-        return SV_CLEAR;
+    v->graphic = !v->focused && !v->local && !(v->blocked & (SV_VIOLENCE | SV_BLOOD)) &&
+                 v->logits[0] >= .92f;
+    v->score = (v->blocked & (SV_ADULT | SV_EXPOSED)) ? 0.f : v->logits[1];
+    v->risk = high(v->risk, v->score);
+    if (!v->graphic && v->score < .90f &&
+        (!sv_pages_enabled(v) || v->score < (v->portrait && v->focused ? .08f : .18f))) return SV_CLEAR;
     resize_patch(v, whole(v->scene_view), SV_SIDE, 0);
     return SV_CONTEXT;
 }
@@ -422,15 +454,42 @@ int sv_scene_confirm(Veil *v)
 {
     Crop c = whole(v->scene_view);
     classify(v, &c);
-    if (is_animal(c, .6f) || c.possible_pet) return SV_CLEAR;
-    if (v->graphic || c.art < -3.f) return cover_scene(v);
+    if (is_animal(c, .6f) || c.possible_pet || wildlife(v, &c)) return SV_CLEAR;
+    if (v->graphic) return cover_scene(v);
+    v->supported = high(v->supported, v->score);
+    if (sv_pages_enabled(v)) {
+        float score = sv_player[SV_CLASSES];
+        for (int i = 0; i < SV_CLASSES; i++) score += sv_player[i] * v->logits[i];
+        v->support = score * sv_player_unit;
+        v->player = high(v->player, v->support);
+        // A learned context can confirm an embedded player only with a
+        // separate visual signal. Never let a layout authorize a mask.
+        float margin = v->portrait && !v->fresh ? 3.5f : 1.8f;
+        if (v->focused && v->support > margin && v->score >= .34f) return cover_scene(v);
+        if (v->support > .4f && v->score >= .58f && v->fresh) return cover_scene(v);
+        if (v->support < -1.f && c.clothing > 0 && !v->fresh && v->score < .94f) return SV_CLEAR;
+    }
+    if (c.art < -3.f) {
+        int supported = v->score >= .9f;
+        if (sv_pages_enabled(v)) {
+            supported |= v->score >= .72f && v->strongest >= .32f;
+            supported |= v->score >= .55f && v->clustered;
+            supported |= v->score >= .83f && v->focused && c.clothing <= 0 && v->support > 0;
+        }
+        if (supported) return cover_scene(v);
+        if (!(v->portrait && v->focused) && (v->score < .45f || c.art < -6.f)) return SV_CLEAR;
+    }
     resize_patch(v, c, SV_RATING_SIDE, 0);
     return SV_RATING;
 }
 
 int sv_scene_rate(Veil *v)
 {
-    return probabilities(v->logits) && v->logits[2] < .4f ? SV_CLEAR : cover_scene(v);
+    if (!probabilities(v->logits)) return cover_scene(v);
+    v->rating = high(v->rating, v->logits[2]);
+    if (sv_pages_enabled(v) && v->score < .9f && v->support <= 0 && !v->fresh) return SV_CLEAR;
+    float threshold = v->score >= .90f || !sv_pages_enabled(v) ? .4f : .90f;
+    return v->logits[2] < threshold ? SV_CLEAR : cover_scene(v);
 }
 
 enum { SHIRT = 1, ANIMAL = 2 };
@@ -561,6 +620,7 @@ static int scene_changed(Veil *v)
             v->previous[k] = (unsigned char)luma;
         }
     }
+    v->motion = diff / (24.f * 40.f);
     return diff > 24 * 40 * 17;
 }
 
@@ -581,8 +641,39 @@ int sv_blood_finish(Veil *v, int masks, int i)
     return masks;
 }
 
+static Track track(const Veil *v, Detection d, Rect r, int elapsed_ms)
+{
+    Track out = {r, d.rect, d.label, 125};
+    float best = .12f;
+    for (int i = 0; i < v->track_count; i++) {
+        const Track *old = &v->tracks[i];
+        float overlap = iou(old->rect, r);
+        if (d.label != old->label || overlap <= best) continue;
+        best = overlap;
+        float dt = high(12.f, elapsed_ms + (125 - old->remaining));
+        float dx = (cx(d.rect)-cx(old->detection)) / v->view.w;
+        float dy = (cy(d.rect)-cy(old->detection)) / v->view.h;
+        out.vx = dx/dt;
+        out.vy = dy/dt;
+    }
+    return out;
+}
+
+static Rect project(Track t)
+{
+    // Keep the last known region and extend only along measured motion.
+    // Project from the last observation, never from an already expanded mask.
+    float age = 125.f-t.remaining;
+    float dx = clamp(t.vx*age, -width(t.rect), width(t.rect));
+    float dy = clamp(t.vy*age, -height(t.rect), height(t.rect));
+    return (Rect){clamp(t.rect.left+low(dx,0),0,1), clamp(t.rect.top+low(dy,0),0,1),
+                  clamp(t.rect.right+high(dx,0),0,1), clamp(t.rect.bottom+high(dy,0),0,1)};
+}
+
 int sv_finish(Veil *v, float padding, int elapsed_ms, int strict)
 {
+    v->fresh = v->clustered = 0;
+    v->strongest = 0;
     if (v->overflow) {
         sv_reset(v);
         v->masks[0] = (Rect){0, 0, 1, 1};
@@ -602,7 +693,13 @@ int sv_finish(Veil *v, float padding, int elapsed_ms, int strict)
         Detection d = v->found[i];
         if (!allow_mask(v, d, strict)) continue;
         Rect r = normalized(d.rect, v->view, padding);
-        next[n++] = (Track){r, d.rect, d.label, 125};
+        if (!covered(d.label) && d.label != 4) {
+            if (v->fresh && (absf(cx(next[0].rect) - cx(r)) > .14f ||
+                             absf(cy(next[0].rect) - cy(r)) > .20f)) v->clustered = 1;
+            v->strongest = high(v->strongest, d.score);
+            ++v->fresh;
+        }
+        next[n++] = track(v, d, r, elapsed_ms);
     }
 
     // Only bridge brief misses. A repeated mask must never renew its own TTL.
@@ -623,7 +720,7 @@ int sv_finish(Veil *v, float padding, int elapsed_ms, int strict)
     }
     for (int i = 0; i < n; i++) {
         v->tracks[i] = next[i];
-        v->masks[i] = next[i].rect;
+        v->masks[i] = project(next[i]);
     }
     v->track_count = n;
     // Only direct evidence renews a veto, never a match to previous evidence.

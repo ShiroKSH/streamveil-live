@@ -1,6 +1,6 @@
 import {detector} from "../../features/detection/index.js";
 import {createRenderer} from "../../features/render/index.js";
-import {capture} from "../../features/source/index.js";
+import {capture, watchTab} from "../../features/source/index.js";
 import {controls} from "../../features/settings/index.js";
 
 const el = id => document.getElementById(id);
@@ -17,13 +17,17 @@ export function mount(tab) {
   let gpu, worker, watchdog, callback, idle;
   let ready = false, capturing = false, hidden = false, busy = false, pending = false;
   let epoch = 0, frames = 0, started = 0;
+  let blocked = "", recheck;
   let config = controls(el("settings"), next => {
+    const changedSite = config.telegram !== next.telegram || config.sites !== next.sites ||
+      config.gambling !== next.gambling;
     const changesAnalysis = config.threshold !== next.threshold ||
-      config.strict !== next.strict || config.padding !== next.padding ||
+      config.strict !== next.strict || config.padding !== next.padding || config.fine !== next.fine ||
       config.categories !== next.categories || config.privacy !== next.privacy ||
       String(config.zone) !== String(next.zone);
     config = next;
-    if (changesAnalysis) refresh();
+    if (changedSite && recheck) recheck();
+    else if (changesAnalysis) refresh();
     else {
       pending = true;
       pump();
@@ -66,7 +70,7 @@ export function mount(tab) {
   }
 
   async function pump() {
-    if (!pending || busy || hidden || !ready || !capturing || signal.aborted) return;
+    if (!pending || busy || hidden || blocked || !ready || !capturing || signal.aborted) return;
     busy = true;
     pending = false;
     const generation = epoch;
@@ -99,7 +103,8 @@ export function mount(tab) {
     if (signal.aborted) return;
     epoch++;
     pending = true;
-    if (hidden) cover("hidden", "Нажмите пробел, чтобы возобновить обработку.");
+    if (blocked) cover("hidden", blocked);
+    else if (hidden) cover("hidden", "Нажмите пробел, чтобы возобновить обработку.");
     else {
       cover("checking", "Проверяем кадр перед показом.");
       pump();
@@ -119,8 +124,9 @@ export function mount(tab) {
     const {bitmap, masks, locks, epoch: generation, ms} = result;
     clearTimeout(watchdog);
     try {
-      if (signal.aborted || generation !== epoch || hidden) return;
-      gpu.draw(bitmap, masks, config, locks);
+      if (signal.aborted || generation !== epoch || hidden || blocked) return;
+      const strength = result.broad ? Math.max(config.strength, Math.floor(Math.min(bitmap.width, bitmap.height) / 18)) : config.strength;
+      gpu.draw(bitmap, masks, {...config, strength}, locks);
       cover("live");
       const size = bitmap.width + " × " + bitmap.height;
       if (el("size").textContent !== size) el("size").textContent = size;
@@ -173,7 +179,10 @@ export function mount(tab) {
   el("clean").onclick = () => clean(true);
   globalThis.chrome?.runtime?.onMessage?.addListener(message => {
     if (message.blackout && !hidden) toggle();
-    if (message.showPanel === location.href) clean(false);
+    if (message.showPanel === location.href) {
+      clean(false);
+      recheck?.();
+    }
   });
   screen.ondblclick = () => clean(!document.body.classList.contains("clean"));
   window.addEventListener("keydown", event => {
@@ -195,6 +204,16 @@ export function mount(tab) {
   } catch {
     fail("Требуется аппаратное ускорение WebGL 2. Проверьте настройки Chrome.");
     return;
+  }
+  if (globalThis.chrome?.tabs?.get && /^\d+$/.test(tab)) {
+    recheck = watchTab(chrome.tabs, Number(tab), () => config, reason => {
+      blocked = reason;
+      epoch++;
+      pending = false;
+      if (reason) cover("hidden", reason);
+      else if (hidden) cover("hidden", "Нажмите пробел, чтобы возобновить обработку.");
+      else cover("checking", "Ждём новый кадр вкладки.");
+    }, signal);
   }
   capture(tab, video, signal).then(track => {
     if (signal.aborted) return;

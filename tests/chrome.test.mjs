@@ -44,6 +44,7 @@ test("scene checks use raw pixels and require evidence beyond ambiguous artwork"
   const {v, frame, masks} = setup();
   const logits = new Float32Array(v.memory.buffer, v.logits(), 1000);
   frame.fill(123);
+  v.select_categories(1983);
   v.prepare(30);
   v.scene_input();
   assert.ok(Math.abs(new Float32Array(v.memory.buffer, v.patch(), 1)[0] - 123) < .001);
@@ -138,7 +139,7 @@ test("each checkbox gates its own class, clears tracks and blocks conflicting sc
   const controls = Object.fromEntries([...html.matchAll(/name="(\w+)" data-filter="(\d+)"/g)]
     .map(([, key, value]) => [key, Number(value)]));
   assert.deepEqual(controls, {chest: 1, nipples: 2, female: 4, male: 8, rear: 16, clothing: 32,
-    torso: 64, blood: 128, violence: 256, scene: 512, second: 1024});
+    torso: 64, blood: 128, violence: 256, scene: 512, second: 1024, pages: 2048});
   const logits = new Float32Array(v.memory.buffer, v.logits(), 1000);
   v.prepare(20);
   for (const [subject, label] of Object.entries({chest: 2, nipples: 6, female: 9, male: 7, rear: 11,
@@ -290,7 +291,7 @@ test("a second-choice at-sign needs an email domain and respects its switch", ()
     Array.from(text).forEach((letter, i) => {
       const base = 2 * i * 852;
       values[base + dictionary.indexOf(letter.charCodeAt(0))] = .83;
-      if (i === 4) values[base + dictionary.indexOf(64)] = .17;
+      if (i === 4 && text.startsWith("testg")) values[base + dictionary.indexOf(64)] = .17;
     });
     v.recognize();
     return v.redact();
@@ -298,4 +299,33 @@ test("a second-choice at-sign needs an email domain and respects its switch", ()
   assert.equal(run("testgexample.com", 127), 1);
   assert.equal(run("testgexample.com", 119), 0);
   assert.equal(run("testgame", 127), 0);
+  assert.equal(run("192.0.2.18080", 4), 1);
+  assert.equal(run("00000000  search", 16), 1);
+  assert.equal(run("00000000  search", 4), 0);
+  assert.equal(run("x.ahen.me", 512), 1);
+  assert.equal(run("x.ahen.me", 127), 0);
+  assert.equal(run("stake.com", 1024), 1);
+  assert.equal(run("stake.com", 512), 0);
+  assert.equal(run("mistake.com", 1024), 0);
+});
+
+test("the vertical player is covered through a brief miss and released on a cut", () => {
+  const {v, frame, masks} = setup();
+  v.select_categories(4031);
+  frame.fill(255);
+  for (let y = 90; y < 256; ++y) frame.fill(112, (640*y + 265)*4, (640*y + 353)*4);
+  v.prepare(30);
+  assert.ok(v.scene_needed(0));
+  v.scene_input();
+  for (const i of [0, 1, 2]) assert.ok(v.detail_input(i));
+  assert.equal(v.detail_input(3), 0);
+  assert.equal(v.combine(0, 1, 30), 1);
+  assert.ok(masks[0] > .2 && masks[0] < 265/640 && masks[2] > 353/640 && masks[2] < .8);
+  v.prepare(70);
+  v.scene_input();
+  assert.equal(v.combine(0, 0, 70), 1);
+  frame.fill(22);
+  v.prepare(40);
+  v.scene_input();
+  assert.equal(v.combine(0, 0, 40), 0);
 });

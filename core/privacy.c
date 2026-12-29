@@ -50,7 +50,7 @@ void sv_private_input(Privacy *p)
     }
 }
 
-static int unchanged(const Privacy *p, View c)
+static int unchanged(const Privacy *p, View c, int *cue)
 {
     for (int i = 0; i < p->cached_count; i++) {
         const Line *last = &p->cached[i];
@@ -61,6 +61,7 @@ static int unchanged(const Privacy *p, View c)
             for (int k = base; k < base + c.w * 4; k++)
                 if (p->rgba[k] != p->previous[k]) return -1;
         }
+        *cue = last->cue;
         return last->flag;
     }
     return -1;
@@ -79,8 +80,11 @@ static void region(Privacy *p, int l, int t, int r, int b)
         }
         crop.x = x;
         crop.w = min_i(segment, r - x);
-        int flag = (p->mode & SV_ALL_TEXT) ? SV_HIDE : unchanged(p, crop);
-        p->current[p->count++] = (Line){crop, flag, group};
+        int cue = 0;
+        int check_site = (p->mode & SV_WEB) && ((p->mode & SV_HEADER) || t < SV_DOC_H/3);
+        int flag = ((p->mode & SV_ALL_TEXT) && !check_site) ? SV_HIDE :
+                   (p->mode & SV_PRIVATE) || check_site ? unchanged(p, crop, &cue) : 0;
+        p->current[p->count++] = (Line){crop, flag, group, cue};
         if (x + crop.w >= r) break;
         x += crop.w - overlap;
     }
@@ -102,13 +106,13 @@ static int code_pattern(const Locks *codes, int x0, int y0, int x1, int y1)
 void sv_lines(Privacy *p, int mode)
 {
     // Keep only this frame when switching from OCR to QR scanning alone.
-    if (mode == SV_QR && (p->mode & (SV_PRIVATE | SV_ALL_TEXT)))
+    if (mode == SV_QR && (p->mode & (SV_PRIVATE | SV_ALL_TEXT | SV_WEB)))
         for (unsigned i = sizeof(p->rgba); i < sizeof(*p); i++) ((unsigned char *)p)[i] = 0;
     p->valid = 0;
     if (p->mode != mode) p->cached_count = 0;
     p->mode = mode;
-    p->cursor = p->count = p->locks.count = 0;
-    if (!(mode & (SV_PRIVATE | SV_ALL_TEXT))) return;
+    p->cursor = p->count = p->locks.count = p->cues = 0;
+    if (!(mode & (SV_PRIVATE | SV_ALL_TEXT | SV_WEB))) return;
     Locks codes;
     codes.count = 0;
     if (mode & SV_ALL_TEXT) sv_qr(p, &codes);
@@ -262,6 +266,51 @@ static int repeated_number(const Privacy *p, View c, const char *text, int lengt
     return supported >= 2;
 }
 
+// At low resolution a row of favicons may decode as repeated digits. Check
+// the spacing of the ink, without exempting any fixed area of the desktop.
+static int icon_strip(const Privacy *p, View c, const char *s, int length)
+{
+    if (c.w < c.h * 4) return 0;
+    int digits = 0;
+    for (int j = 0; j < length; j++) {
+        if (s[j] == ' ') continue;
+        if (s[j] < '0' || s[j] > '9') return 0;
+        ++digits;
+    }
+    if (!digits || digits > 11) return 0;
+    int rows = 0;
+    for (int y = c.y; y < c.y+c.h; ++y) {
+        int lo = 255, hi = 0;
+        const unsigned char *src = p->rgba + 4*(y*SV_DOC_W+c.x);
+        for (int x = 0; x < c.w; ++x, src += 4) {
+            int gray = (src[0]+2*src[1]+src[2]) >> 2;
+            lo = min_i(lo,gray);
+            hi = max_i(hi,gray);
+        }
+        rows += hi-lo >= 46;
+    }
+    if (rows*5 < c.h) return 0;
+    int gap = 0, spaces = 0, wide = 0, colored = 0, last = -1;
+    for (int x = 0; x < c.w; ++x) {
+        int lo = 255, hi = 0, color = 0;
+        for (int y = c.y; y < c.y+c.h; ++y) {
+            const unsigned char *rgb = p->rgba + 4*(y*SV_DOC_W + x+c.x);
+            int gray = (rgb[0]+2*rgb[1]+rgb[2]) >> 2;
+            lo = min_i(lo,gray);
+            hi = max_i(hi,gray);
+            color += max_i(rgb[0],max_i(rgb[1],rgb[2])) - min_i(rgb[0],min_i(rgb[1],rgb[2])) > 55;
+        }
+        colored += color*6 > c.h;
+        if (hi-lo < 46) { gap++; continue; }
+        if (last >= 0 && gap*6 >= c.h) spaces++;
+        if (last >= 0 && gap*4 >= c.h) wide++;
+        last = x;
+        gap = 0;
+    }
+    // Narrow, evenly spaced monochrome glyphs also occur on account numbers.
+    return (spaces >= 5 && colored*20 >= c.w) || (wide >= 5 && c.w >= digits*c.h);
+}
+
 void sv_recognize(Privacy *p)
 {
     int at = 0;
@@ -286,6 +335,7 @@ void sv_recognize(Privacy *p)
             last = best;
         }
         Line *line = &p->current[p->batch[i]];
+        line->cue = sv_cue(text, length, p->mode);
         line->flag = sv_sensitive(text, length, p->mode);
         // On small text the top character can be a letter. Test one alternative
         // only if the resulting string also passes the email syntax check.
@@ -302,6 +352,8 @@ void sv_recognize(Privacy *p)
                 if (text[k] == '@' && text[k-1] != ' ' && text[k+1] != ' ') line->flag = SV_HIDE;
         }
         if (!line->flag && repeated_number(p, line->crop, text, length)) line->flag = SV_HIDE;
+        if (line->flag == SV_HIDE && !(p->mode & SV_ALL_TEXT) &&
+            icon_strip(p, line->crop, text, length)) line->flag = line->cue = 0;
     }
 }
 
@@ -348,12 +400,32 @@ static void value_group(const Privacy *p, Line title, const int *order, unsigned
 void sv_redact(Privacy *p)
 {
     unsigned char groups[SV_LINES] = {0};
+    unsigned char sites[SV_LINES] = {0};
     int order[SV_LINES], labels = 0;
     for (int i = 0; i < p->count; i++) {
         Line line = p->current[i];
         if (line.flag) groups[line.group] = 1;
         if (line.flag > 0 && (line.flag & SV_LABEL)) labels++;
+        if ((p->mode & SV_HEADER) || line.crop.y < SV_DOC_H/3) {
+            int cue = (line.cue & SV_SITE_HOST) ? 4 : (line.cue & SV_SITE_BRAND) ? 2 :
+                      (line.cue & SV_SITE_WORD) ? 1 : 0;
+            sites[line.group] = (unsigned char)max_i(sites[line.group], cue);
+        }
+        if (i && (line.cue & SV_IP_TAIL) && line.group == p->current[i-1].group &&
+            (p->current[i-1].cue & SV_IP_HEAD)) groups[line.group] = 1;
+        if (line.cue & SV_QUERY) {
+            View c = line.crop;
+            for (int k = 0; k < p->count; k++) {
+                Line a = p->current[k];
+                int gap = c.x - a.crop.x - a.crop.w;
+                int mid = a.crop.y + a.crop.h/2;
+                if ((a.cue & SV_DIGITS) && gap >= -c.h && gap <= c.h && mid >= c.y && mid < c.y+c.h)
+                    groups[a.group] = 1;
+            }
+        }
     }
+    for (int i = 0; i < p->count; i++) p->cues += sites[i];
+    if (p->cues >= 3) sv_lock(&p->locks, (Rect){0,0,1,1});
     if (labels) {
         // Detector traversal is by the top pixel. A trailing fragment can arrive first.
         for (int i = 0; i < p->count; i++) {

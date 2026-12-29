@@ -12,11 +12,17 @@ enum {
     SV_LINES = 256, SV_SECRETS = 256,
     SV_PASSWORD = 1, SV_KEYS = 2, SV_IP = 4, SV_EMAIL = 8, SV_PHONE = 16,
     SV_NUMBERS = 32, SV_IDENTITY = 64, SV_PRIVATE = 127, SV_ALL_TEXT = 128, SV_QR = 256,
-    SV_HIDE = 1, SV_LABEL = 2
+    SV_SITES = 512, SV_GAMBLING = 1024, SV_WEB = SV_SITES | SV_GAMBLING,
+    SV_HEADER = 2048,
+    SV_HIDE = 1, SV_LABEL = 2,
+    SV_SITE_WORD = 1, SV_SITE_BRAND = 2, SV_SITE_HOST = 4,
+    SV_IP_HEAD = 8, SV_IP_TAIL = 16, SV_QUERY = 32, SV_DIGITS = 64
 };
 
 typedef struct { Rect boxes[SV_SECRETS]; int count; } Locks;
-typedef struct { View crop; int flag, group; } Line;
+typedef struct { View src, dst; } Tile;
+typedef struct { Tile tiles[3]; int count, w, h; } Header;
+typedef struct { View crop; int flag, group, cue; } Line;
 typedef struct {
     unsigned char rgba[SV_DOC_N * 4];
     unsigned char previous[SV_DOC_N * 4];
@@ -27,6 +33,7 @@ typedef struct {
     float values[SV_BATCH * SV_STEPS * SV_SYMBOLS];
     Line current[SV_LINES], cached[SV_LINES];
     int count, cached_count, batch[SV_BATCH], size, cursor, mode, valid;
+    int cues;
     Locks locks;
 } Privacy;
 
@@ -40,6 +47,9 @@ void sv_redact(Privacy *p);
 void sv_qr(Privacy *p, Locks *out);
 void sv_lock(Locks *locks, Rect area);
 int sv_sensitive(const char *text, int length, int mode);
+int sv_cue(const char *text, int length, int mode);
+Header sv_header(int w, int h, int mode);
+void sv_header_locks(const Header *header, const Locks *crop, Locks *out);
 
 #ifdef __cplusplus
 }

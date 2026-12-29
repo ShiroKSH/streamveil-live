@@ -13,7 +13,7 @@ using namespace streamveil;
 int wmain(int argc, wchar_t **argv)
 {
     if (argc < 4) {
-        fputs("probe DATA WIDTH HEIGHT [threshold] [strict] [interval-ms] [scene] [categories]\n", stderr);
+        fputs("probe DATA WIDTH HEIGHT [threshold] [strict] [interval-ms] [scene] [categories] [privacy]\n", stderr);
         return 2;
     }
     try {
@@ -25,18 +25,29 @@ int wmain(int argc, wchar_t **argv)
         const int interval = argc > 6 ? _wtoi(argv[6]) : 250;
         if (argc > 7 && !_wtoi(argv[7])) opts.categories &= ~(SV_ADULT | SV_VIOLENCE);
         if (argc > 8) opts.categories = _wtoi(argv[8]);
+        opts.privacy = argc > 9 ? _wtoi(argv[9]) : 0;
         _setmode(_fileno(stdin), _O_BINARY);
         Inference detector(argv[1]);
         fprintf(stderr, "DirectML %s\n", detector.adapter().c_str());
         auto v = std::make_unique<Veil>();
+        auto page = std::make_unique<Privacy>();
         while (true) {
             size_t n = fread(v->rgba, 1, sizeof(v->rgba), stdin);
             if (!n && feof(stdin)) break;
             if (n != sizeof(v->rgba)) return 3;
+            if (opts.privacy && fread(page->rgba, 1, sizeof(page->rgba), stdin) != sizeof(page->rgba)) return 3;
             auto start = std::chrono::steady_clock::now();
-            int masks = detector.run(*v, view, opts, interval);
+            if (opts.privacy) detector.redact(*page, opts.privacy);
+            int masks = detector.run(*v, view, opts, interval, page->cues);
             double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-            printf("{\"ms\":%.3f,\"masks\":[", ms);
+            printf("{\"adult\":%.5f,\"strong\":%.5f,\"motion\":%.3f,\"score\":%.5f,\"player\":%d,"
+                   "\"active\":%d,\"kind\":%d,\"extra\":%d,", v->supported, v->strongest, v->motion, v->rating,
+                   v->portrait, v->fresh, v->clustered, page->cues);
+            printf("\"guard\":%.3f,\"solid\":%d,", v->player, page->cues >= 3);
+            printf("\"ms\":%.3f,\"broad\":%d,\"hold\":%d,\"risk\":%.4f,\"media\":[%d,%d,%d,%d],"
+                   "\"detail\":[%d,%d,%d,%d],\"masks\":[", ms, v->broad, v->hold, v->risk,
+                   v->media.x, v->media.y, v->media.w, v->media.h,
+                   v->detail.x, v->detail.y, v->detail.w, v->detail.h);
             for (int j = 0; j < masks; j++) {
                 auto r = v->masks[j];
                 printf("%s[%.4f,%.4f,%.4f,%.4f]", j ? "," : "", r.left, r.top, r.right, r.bottom);

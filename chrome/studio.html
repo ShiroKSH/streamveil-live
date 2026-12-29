@@ -103,7 +103,8 @@
             <label for="clothing">Бельё в выбранных зонах<input type="checkbox" role="switch" id="clothing" name="clothing" data-filter="32" checked></label>
             <label for="second">Второй детектор<input type="checkbox" role="switch" id="second" name="second" data-filter="1024" checked></label>
             <label for="scene">Откровенные сцены целиком<input type="checkbox" role="switch" id="scene" name="scene" data-filter="512" checked></label>
-            <p id="sceneHint">Весь кадр можно закрывать, когда включены первые пять зон.</p>
+            <label for="pages">Проверять галереи и плееры<input type="checkbox" role="switch" id="pages" name="pages" data-filter="2048" checked></label>
+            <p id="sceneHint">Выберите первые пять зон для защиты всего кадра. Проверка галерей и плееров усиливает размытие в сценах 18+.</p>
             <label for="strict">Повышенная чувствительность<input type="checkbox" role="switch" id="strict" name="strict"></label>
             <p>Может затронуть обычную одежду.</p>
           </details>
@@ -111,6 +112,13 @@
             <label for="blood">Кровь<input type="checkbox" role="switch" id="blood" name="blood" data-filter="128" checked></label>
             <label for="violence">Жестокие сцены целиком<input type="checkbox" role="switch" id="violence" name="violence" data-filter="256" checked></label>
           </div>
+          <details class="strict" id="siteOptions">
+            <summary>Приватные вкладки<output id="siteStatus"></output></summary>
+            <label for="telegram">Telegram Web<input type="checkbox" role="switch" id="telegram" name="telegram" checked></label>
+            <label for="sites">Сайты для взрослых<input type="checkbox" role="switch" id="sites" name="sites" checked></label>
+            <label for="gambling">Казино из списка Twitch<input type="checkbox" role="switch" id="gambling" name="gambling" checked></label>
+            <p>Закрывает вкладку целиком. Для сайтов 18+ и казино также проверяет заголовки внутри кадра. После смены домена снова нажмите значок расширения.</p>
+          </details>
           <details class="strict" id="textOptions">
             <summary>Личные данные<output id="textStatus"></output></summary>
             <select id="privacy" name="privacy" aria-label="Режим скрытия текста">
@@ -128,6 +136,8 @@
               <label for="identity">Имена, адреса и документы по подписям полей<input type="checkbox" role="switch" id="identity" name="identity" data-private="64" checked></label>
             </div>
             <label for="qr">QR-коды, включая коды для донатов<input type="checkbox" role="switch" id="qr" name="qr" checked></label>
+            <label for="fine">Мелкий текст вверху кадра<input type="checkbox" role="switch" id="fine" name="fine" checked></label>
+            <p>Проверяет верхнюю часть широкой вкладки крупнее. Увеличивает нагрузку на видеокарту.</p>
             <p>Личные данные закрываются заливкой. Содержимое QR-кодов не считывается.</p>
           </details>
           <details class="strict" id="areaOptions">

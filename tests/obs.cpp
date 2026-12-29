@@ -14,7 +14,7 @@
 
 using namespace std::chrono_literals;
 namespace fs = std::filesystem;
-constexpr uint32_t W = 1280, H = 720;
+static uint32_t W = 1280, H = 720;
 static std::vector<uint8_t> pixels(W * H * 4);
 static gs_texture_t *texture;
 static gs_texture_t *empty_scene;
@@ -77,7 +77,7 @@ static void output(const fs::path &path)
 static void register_pattern()
 {
     obs_source_info s{};
-    s.id = "streamveil_test_pattern";
+    s.id = "window_capture";
     s.type = OBS_SOURCE_TYPE_INPUT;
     s.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW;
     s.get_name = [](void *) { return "Test pattern"; };
@@ -117,6 +117,13 @@ int main(int argc, char **argv)
     }
     bool broken = argc > 3 && std::string(argv[3]) == "--broken";
     bool sample = argc > 3 && !broken;
+    bool wide = argc > 4 && std::string(argv[4]) == "--wide";
+    if (wide) {
+        W = 3440;
+        H = 1440;
+        pixels.resize(W*H*4);
+        last.resize(W*H*4);
+    }
     if (sample) {
         if (!std::ifstream(argv[3], std::ios::binary).read(reinterpret_cast<char *>(pixels.data()), pixels.size())) return 2;
     } else {
@@ -149,7 +156,7 @@ int main(int argc, char **argv)
     auto data = (root / "data").generic_string();
     if (obs_open_module(&module, bin.c_str(), data.c_str()) != MODULE_SUCCESS || !obs_init_module(module)) return 5;
     register_pattern();
-    auto pattern = obs_source_create("streamveil_test_pattern", "Pattern", nullptr, nullptr);
+    auto pattern = obs_source_create("window_capture", "Pattern", nullptr, nullptr);
     auto scene = obs_scene_create_private("StreamVeil test");
     auto source = obs_scene_get_source(scene);
     if (!pattern || !source || !streamveil::protect_scene(source) || !streamveil::protect_scene(source)) return 6;
@@ -157,20 +164,27 @@ int main(int argc, char **argv)
     if (!item || obs_source_filter_count(source) != 1) return 6;
     auto filter = obs_source_get_filter_by_name(source, "StreamVeil");
     if (!filter) return 6;
+    auto settings = obs_source_get_settings(filter);
+    if (!obs_data_get_bool(settings, "telegram") || !obs_data_get_bool(settings, "switcher")) return 6;
+    obs_data_release(settings);
+    settings = obs_data_create();
+    obs_data_set_bool(settings, "switcher", false);
+    obs_data_set_bool(settings, "telegram", false);
+    obs_source_update(filter, settings);
     obs_add_raw_video_callback(nullptr, collect, nullptr);
     obs_set_output_source(0, source);
     bool ok = wait_for(broken ? 180 : 30, !broken);
     auto props = obs_source_properties(filter);
     for (auto key : {"chest", "nipples", "female", "male", "rear", "clothing", "torso",
-                     "second", "blood", "violence", "scene", "privacy", "pin", "ip", "password",
-                     "keys", "phone", "email", "numbers", "identity", "qr"})
+                     "second", "blood", "violence", "scene", "pages", "privacy", "pin", "ip", "password",
+                     "keys", "phone", "email", "numbers", "identity", "qr", "telegram", "switcher",
+                     "telegram_pid", "sites", "gambling", "fine"})
         if (!obs_properties_get(props, key)) return 7;
     std::string state = obs_property_description(obs_properties_get(props, "state"));
     printf("State %s\n", state.c_str());
     if (broken) ok &= state == obs_module_get_locale_text(module, "Error");
     else ok &= state.find("DirectML") != std::string::npos;
     obs_properties_destroy(props);
-    auto settings = obs_data_create();
     if (!broken) {
         output(dest / "blur.rgba");
         if (!sample) {
@@ -191,8 +205,31 @@ int main(int argc, char **argv)
             obs_data_set_bool(settings, "pin", false);
             obs_source_update(filter, settings);
             ok &= wait_for(30, true);
-            std::lock_guard lock(guard);
-            ok &= last[0] > 160;
+            {
+                std::lock_guard lock(guard);
+                ok &= last[0] > 160;
+            }
+            auto window = obs_data_create();
+            obs_data_set_string(window, "window", "demo:class:AyuGram.exe");
+            obs_source_update(pattern, window);
+            obs_data_release(window);
+            obs_data_set_bool(settings, "telegram", true);
+            obs_source_update(filter, settings);
+            ok &= wait_for(12, false);
+            unsigned before;
+            {
+                std::lock_guard lock(guard);
+                before = light;
+            }
+            ok &= wait_for(90, false);
+            {
+                std::lock_guard lock(guard);
+                ok &= light == before;
+                printf("Direct messenger capture, exposed frames %u / 90\n", light - before);
+            }
+            obs_data_set_bool(settings, "telegram", false);
+            obs_source_update(filter, settings);
+            ok &= wait_for(30, true);
         } else {
             for (int i = 1; i <= 2; i++) {
                 obs_data_set_int(settings, "style", i);
@@ -200,10 +237,16 @@ int main(int argc, char **argv)
                 ok &= wait_for(30, true);
                 output(dest / (i == 1 ? "mosaic.rgba" : "solid.rgba"));
             }
+            if (wide) {
+                obs_data_set_bool(settings, "fine", false);
+                obs_source_update(filter, settings);
+                ok &= wait_for(30, true);
+                output(dest / "no-fine.rgba");
+            }
             if (argc > 4 && std::string(argv[4]) == "--switches") {
                 for (auto key : {"blood", "ip", "password", "keys", "phone", "email", "numbers",
                                  "identity", "chest", "nipples", "male", "female", "rear", "clothing",
-                                 "scene", "violence", "second", "qr"}) {
+                                 "scene", "pages", "violence", "second", "qr", "sites", "gambling"}) {
                     obs_data_set_bool(settings, key, false);
                     obs_source_update(filter, settings);
                     ok &= wait_for(30, true);

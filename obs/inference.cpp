@@ -167,7 +167,7 @@ Inference::Inference(const fs::path &data)
 Inference::~Inference() = default;
 std::string Inference::adapter() const { return impl->adapter; }
 
-int Inference::run(Veil &v, View view, const Options &opts, int elapsed)
+int Inference::run(Veil &v, View view, const Options &opts, int elapsed, int cues)
 {
     std::lock_guard lock(impl->inference_lock);
     sv_select(&v, opts.categories);
@@ -214,20 +214,23 @@ int Inference::run(Veil &v, View view, const Options &opts, int elapsed)
             masks = sv_blood_finish(&v, masks, i);
         }
     }
-    if (masks || !sv_scene_enabled(&v)) return masks;
+    if (!sv_scene_needed(&v, masks)) return masks;
     sv_scene_input(&v);
-    infer(impl->scene, impl->memory, "image", "probabilities", v.patch, v.logits, SV_SIDE, SV_SIDE,
-          std::array<int64_t, 2>{1, 3});
-    int decision = sv_scene_check(&v);
-    if (decision == SV_CONTEXT) {
-        classify();
-        decision = sv_scene_confirm(&v);
-    }
-    if (decision == SV_RATING) {
-        rate();
-        decision = sv_scene_rate(&v);
-    }
-    return decision;
+    int decision = SV_CLEAR, detail = 0;
+    do {
+        infer(impl->scene, impl->memory, "image", "probabilities", v.patch, v.logits, SV_SIDE, SV_SIDE,
+              std::array<int64_t, 2>{1, 3});
+        decision = sv_scene_check(&v);
+        if (decision == SV_CONTEXT) {
+            classify();
+            decision = sv_scene_confirm(&v);
+        }
+        if (decision == SV_RATING) {
+            rate();
+            decision = sv_scene_rate(&v);
+        }
+    } while (decision == SV_CLEAR && sv_detail_input(&v, detail++));
+    return sv_combine(&v, masks, decision, elapsed, cues);
 }
 
 void Inference::redact(Privacy &p, int mode)
@@ -237,7 +240,7 @@ void Inference::redact(Privacy &p, int mode)
         return;
     }
     if (sv_private_match(&p, mode) >= 0) return;
-    if (mode & (SV_PRIVATE | SV_ALL_TEXT)) {
+    if (mode & (SV_PRIVATE | SV_ALL_TEXT | SV_WEB)) {
         sv_private_input(&p);
         std::lock_guard lock(impl->inference_lock);
         infer(impl->text, impl->memory, "x", "fetch_name_0", p.image, p.scores, SV_DOC_W, SV_DOC_H,
