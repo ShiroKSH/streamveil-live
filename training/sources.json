@@ -1,0 +1,630 @@
+{
+  "train.hdf5": [
+    "https://huggingface.co/datasets/duchema/open-images-100k-180x180/resolve/619d9cf89d7e5616bbc1d56e2a77122da54c5124/train.hdf5",
+    "a35b7f2bae07d74cddf981eb4103d5d9c156f78829449c58e626bba4c20a1194"
+  ],
+  "icons-00.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00000-of-00013.parquet",
+    "534b83395140a3ba49c98ba877ed95b71554dac9afc27be3b7e5cc6f1532b1ba"
+  ],
+  "icons-01.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00001-of-00013.parquet",
+    "f55b8cd84094ba5b34b6e661d337237926ab70dd4340f6da370509507dfedd76"
+  ],
+  "icons-02.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00002-of-00013.parquet",
+    "97d009d79442041c1361b5f1e0067c6c82719bd7cc3d5e31b9f379f59982a98d"
+  ],
+  "icons-03.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00003-of-00013.parquet",
+    "305ce3d1cf5a7200e1e5a3936e092f31707134021312fe3f7077da0dd72dc096"
+  ],
+  "icons-04.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00004-of-00013.parquet",
+    "3d28bda2601d91f62abe8a4b41f5356559c577051939183926584f432b326095"
+  ],
+  "icons-05.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00005-of-00013.parquet",
+    "db6bae6df41ff7d107e0fb7706733bbd0e9fc3fa3d23e28a1d66e2e859e5d596"
+  ],
+  "icons-06.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00006-of-00013.parquet",
+    "5832f54c4f23075c4f58de99be62e434e63867680b2bbafbdcc3af82e0d01325"
+  ],
+  "icons-07.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00007-of-00013.parquet",
+    "dcafe5f8e383cb34b6687f8e8529c6b40b6756d6199cc19657ba50d051d630e3"
+  ],
+  "icons-08.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00008-of-00013.parquet",
+    "5f242ca68e7eb6103ae32f2b4821f9770af47cf45d2b37322030c50ed0cc5989"
+  ],
+  "icons-09.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00009-of-00013.parquet",
+    "f6b08ebfb0f062ac37242ed262a075700e2124a34a3e149a98223d3da866849e"
+  ],
+  "icons-10.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00010-of-00013.parquet",
+    "79cd36e8bd906e56cc5092d6c37e0909df8c19132397dc489379a339febfe2c8"
+  ],
+  "icons-11.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00011-of-00013.parquet",
+    "afa1e37646a27f0d0d9a0d4fca9a15144da53d7ad8b65d5603c5bbb72121c5ac"
+  ],
+  "icons-12.parquet": [
+    "https://huggingface.co/datasets/LiXiY/Anime_Icons/resolve/7cf2a611626296a323045aa3d1187155e51e71fb/data/train-00012-of-00013.parquet",
+    "fe1aac4a884c8f1d7c1796ea209ceb64bddbb770461166277af5c3ef1f78a469"
+  ],
+  "pig.zip": [
+    "https://huggingface.co/datasets/jonaden/pig-detection-and-tracking/resolve/6293b403f7a405aefc5f2fcfddc2aa57701e9226/detection/PigDetect.zip",
+    "21c46940613587702a07ec620625f6cfd6a566050ce2fefcf68e0c24e189549d"
+  ],
+  "test.json": [
+    "https://huggingface.co/datasets/jonaden/pig-detection-and-tracking/resolve/6293b403f7a405aefc5f2fcfddc2aa57701e9226/detection/coco_annotations/test.json",
+    "8d87a39aef613c5a009247e9832477fee66c4875bb0d28d81688c5b9a7e8f72b"
+  ],
+  "train.json": [
+    "https://huggingface.co/datasets/jonaden/pig-detection-and-tracking/resolve/6293b403f7a405aefc5f2fcfddc2aa57701e9226/detection/coco_annotations/train.json",
+    "d8e2ff9e6f3aa2407142b52c1dd5b2265d66c1223c1794c701506dff243e49bc"
+  ],
+  "val.json": [
+    "https://huggingface.co/datasets/jonaden/pig-detection-and-tracking/resolve/6293b403f7a405aefc5f2fcfddc2aa57701e9226/detection/coco_annotations/val.json",
+    "be86b79d08ebfe44d9194e948fbc8d6430a2a873bad762a49e4c2bdd15ccc43e"
+  ],
+  "figures-00.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-00.zip",
+    "5ba59205ffa044d6aceb03caf72941dcfaf784be80372c3ad18a86a1eb67d996"
+  ],
+  "figures-01.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-01.zip",
+    "2e709f71c18531aa07da12f28fba81565c6d55874786ba3d8b6094f12d37589a"
+  ],
+  "figures-02.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-02.zip",
+    "e64162e50f73d631d48a3e123ad615f34cc36bb5344a3d7adb0f4d2a2edbff75"
+  ],
+  "figures-03.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-03.zip",
+    "1c12bbc7d4e008c82dbd1183beda95be6efe263b5c9f270442327ec690d00e12"
+  ],
+  "figures-04.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-04.zip",
+    "87e351b9110a0a24575951bbe227e8f5eda650815df601d8cb045f4885b412a9"
+  ],
+  "figures-05.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-05.zip",
+    "bb66fe7e2a82917260cd2f2aecd8a5a5075bb9e29415a9d1ce9c4bd0121951c8"
+  ],
+  "figures-06.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-06.zip",
+    "0256ef8c1c1f4118b1ed951efe3670964f1147b65a55fe6472bc4d1f8e687e1c"
+  ],
+  "figures-07.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-07.zip",
+    "27687ccea0f957e291451e710a360ca598bab3b71286a4696516444ac095e5b4"
+  ],
+  "figures-08.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-08.zip",
+    "26fd2f8dfc878e3a338cfe57619c4ade342700c59a46ebbf9bbeec9cedc13f2d"
+  ],
+  "figures-09.zip": [
+    "https://huggingface.co/datasets/skytnt/fbanimehq/resolve/493d1d86e7977892b60f8eeb901a10fe84fd1fc7/data/fbanimehq-09.zip",
+    "4f34d2ce4f356e68c7409a1900c2d0910d92b5b4687fb28a10437c06ceb55d9a"
+  ],
+  "boxes.csv": [
+    "https://storage.googleapis.com/openimages/v5/test-annotations-bbox.csv",
+    "fe22e579b9453875601576859d14ef3304058165de139c66b725e599202bd7b1"
+  ],
+  "test/0195d3043a0ca861.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/0195d3043a0ca861.jpg",
+    "257a5dbb39782e4b5eec369b1ca1545fd47705c629ea05909390f83312cf1903"
+  ],
+  "test/04b0a32bc3ab93ed.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/04b0a32bc3ab93ed.jpg",
+    "314c9541736d3b9cbec5f8c551d3642b9cbc6c366380d0e9db483b073b250161"
+  ],
+  "test/07643ac96638eaa3.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/07643ac96638eaa3.jpg",
+    "4e3da89f0491367eb4ffbdc7e4dc1bc13af0792dc7abce979053ab8cd516870a"
+  ],
+  "test/0d1b88b1cfc5c168.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/0d1b88b1cfc5c168.jpg",
+    "f26a824f16dab2e7c3ec3bd3fa4d20bb517e26b84f9df12bb965cdb574811645"
+  ],
+  "test/0d65d973b494e9a4.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/0d65d973b494e9a4.jpg",
+    "cc822bf2f10d6b4813b53bb5bd71712e80aad44dbaec90776706dbb7edea5d39"
+  ],
+  "test/0f363b9c2622dd3d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/0f363b9c2622dd3d.jpg",
+    "3708b564cc54c9c649650926f1efdf5406acd0840491f1757d31ff7eda9cce92"
+  ],
+  "test/1379210b5a7e9617.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/1379210b5a7e9617.jpg",
+    "5d9af4a8961eaba32298a796eed7093e13df41064b3f583018359f2ed1bb34a2"
+  ],
+  "test/18695ae26d89f270.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/18695ae26d89f270.jpg",
+    "53d37054db20ea11539770230c9bdad99f565a2333a49ac5e3b5a8f210dad2bb"
+  ],
+  "test/1ad34cc57a04a8f6.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/1ad34cc57a04a8f6.jpg",
+    "ba031ed1d9ca7e3fe978ea8cc2d98ba86c44058b032a24a0ccae7da626167b4a"
+  ],
+  "test/1e898c79939fe41b.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/1e898c79939fe41b.jpg",
+    "5f79eeec84ce405c00b51ad79d48d9cfe16f220fd9e9153ef955ed9c45d5b5f9"
+  ],
+  "test/211730c44a304888.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/211730c44a304888.jpg",
+    "4c2bb5fbbc4ba269d97b7b2c72f5244920e4056ccd58b6cee2d7d639573cfdfa"
+  ],
+  "test/236884504482479e.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/236884504482479e.jpg",
+    "7c9c86ccaeddfa342bf7f6d4cbdad091e9649b650971d692415350c5d15f144f"
+  ],
+  "test/24ff055e191fea5d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/24ff055e191fea5d.jpg",
+    "315f3767cfe769e708953be29f005734a389dcce0ea79f2089c58e0d82de81ca"
+  ],
+  "test/26a5dae6871986b6.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/26a5dae6871986b6.jpg",
+    "da0eafbcd643276885352a9a764d0bf4f107e95dbbfeadcedb20b6867e790c6a"
+  ],
+  "test/2705935bd7012868.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/2705935bd7012868.jpg",
+    "d40feaf4e65bc0c52813e6cb328cb1d6f77069c15048993893c7a15c6148f825"
+  ],
+  "test/2feca1a4fc2a4620.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/2feca1a4fc2a4620.jpg",
+    "5c922a2189ac9f17b0fd73dee5848518d33f97f583fa083bbb99240812014c67"
+  ],
+  "test/30eaac5198bfc49f.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/30eaac5198bfc49f.jpg",
+    "27fa6f93ea7c01bad034377316e345c064d2d7880a09a58a0b3f8913cf4eeb7d"
+  ],
+  "test/3389b37c28265830.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/3389b37c28265830.jpg",
+    "193ae6878574b58512149f13c9cbd96f1b6fbb867dba92fd8f9f201d850d414d"
+  ],
+  "test/3434d8d161145565.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/3434d8d161145565.jpg",
+    "5c9c57f2c7fe7340213fc0f71da0c681642cb24e459d6b37a3ec705d826604db"
+  ],
+  "test/379872b4e7ed6738.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/379872b4e7ed6738.jpg",
+    "9626fa9de3acc84c244d3832ae2236be88619afb926813281e051dc9ce5ac71e"
+  ],
+  "test/39acff426c2fe26d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/39acff426c2fe26d.jpg",
+    "726c239ed451b72ca40213c4112c147049928a746cda86d4b6ba9e7a8f7fa88e"
+  ],
+  "test/3b8360f1820f4728.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/3b8360f1820f4728.jpg",
+    "f32ac7b240f0bc3872500fb6081fac3a74bea53daec5de3cb8d6443aed813387"
+  ],
+  "test/3cae2d66a364b7ab.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/3cae2d66a364b7ab.jpg",
+    "99f5482cfb55db69c389be2bd1bc73577326b73835ef875c3e74fad01337d354"
+  ],
+  "test/3d4f2ce25a369f2a.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/3d4f2ce25a369f2a.jpg",
+    "d9d57e6bfd7cb787a9c4831235e5129957bea3a7abb93dca2a728862b868dad6"
+  ],
+  "test/432410e6487f58c5.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/432410e6487f58c5.jpg",
+    "ff604a3065ae64fbf174c5c0607edf43907c5a2103313f42904f18df6a65b5b0"
+  ],
+  "test/44284df6501fbbed.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/44284df6501fbbed.jpg",
+    "057fb8c2e1d9d6aebbbec871553a3de597cf4f59c32836dfc61019512d018bf5"
+  ],
+  "test/45361ea05eaf2d42.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/45361ea05eaf2d42.jpg",
+    "98c2b024758c472c7006e71da0b239b6b9dd4c21d42ee1fabc0f3089db669f61"
+  ],
+  "test/45938f6164cfd8b2.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/45938f6164cfd8b2.jpg",
+    "50c566c32eafc18646655fcc3d7082a1c8d76fdd6e7a3df4d6a014e4f2bd8720"
+  ],
+  "test/4b079729a0e71846.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/4b079729a0e71846.jpg",
+    "50ff6db9debee0126ed27e9038c4594c194cc83ca39f553fa06931266f27adc9"
+  ],
+  "test/4b9f075ff708afec.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/4b9f075ff708afec.jpg",
+    "f3dbb1d8736f68c6797ab8d08b0b66fca49ddde7579905b9ee1af11062bd1d3e"
+  ],
+  "test/51ec8353aacfa9ba.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/51ec8353aacfa9ba.jpg",
+    "65605bfd8f52a0a34b173cdf93aa56f0e9fc4b0e4a405af36ec0f08195e442fc"
+  ],
+  "test/53c5a20a8c859872.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/53c5a20a8c859872.jpg",
+    "c504fdbe6f3be7dbf095086ed670e3aab94e55602a64a36af2407b6b1ed3ea52"
+  ],
+  "test/55a3e2b8816056fa.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/55a3e2b8816056fa.jpg",
+    "807d84e71b46a6c3ca7e076abcf2733594baac2bd8c10fb445f0d1d866d40a99"
+  ],
+  "test/5885b267b2ee7620.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/5885b267b2ee7620.jpg",
+    "071779c75f94951d9fdfb651ac41d893cfb030419db1ce8c45a851774e2af92a"
+  ],
+  "test/5b610077cfdc0224.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/5b610077cfdc0224.jpg",
+    "fe0e960f601f726ac603a166bf825aaaddc687a455cdff15732fedba16c26946"
+  ],
+  "test/5cb4587ec30a3020.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/5cb4587ec30a3020.jpg",
+    "650828bd034183fea6fbd0f3565c2db4834d703ef4cc32690341222bd9abb985"
+  ],
+  "test/5ce3c1a71b726f81.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/5ce3c1a71b726f81.jpg",
+    "0b86bccd412227d1f7020f01595f6013cc95e16f6a3ec4ef2462c71050a79503"
+  ],
+  "test/5e4461eb17f57029.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/5e4461eb17f57029.jpg",
+    "a2ac09bcfa09fe2140dd9aa24ba50ecafb27fcb66dd50eea135f5bcd9b7ac474"
+  ],
+  "test/600a2b8a40329ef4.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/600a2b8a40329ef4.jpg",
+    "351cf07fd6999b2ebb126d64f579900984aa0f6d86baff49c48407dbffc19048"
+  ],
+  "test/6080e078dce6dcb3.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6080e078dce6dcb3.jpg",
+    "d7b5a63a5b86acee4efeb0a54fe8f5d197a5dafeda01b1e323d2939dc1d2365a"
+  ],
+  "test/67c9c47a03799b03.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/67c9c47a03799b03.jpg",
+    "ac56ac8dba6f44a94e76dde34d3fea7d5a3c7c50fd877149aea58db8040c2676"
+  ],
+  "test/6858a67cc1a73df7.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6858a67cc1a73df7.jpg",
+    "9d8a596fcfb57fc4ca75153018d24e4144ea380441c619d18ca4dae9efff46fb"
+  ],
+  "test/690d9cb2a253749a.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/690d9cb2a253749a.jpg",
+    "6119c60c8ab25940bf46b218f0de1d461b9939631a87d8680ba4d136635a4e95"
+  ],
+  "test/69da9be81732466f.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/69da9be81732466f.jpg",
+    "5fd977f5f9563a0e99735f4cff51761bc4ffe28874b222efca56c1031c90c0d9"
+  ],
+  "test/69e670d7ecb21849.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/69e670d7ecb21849.jpg",
+    "442c9dd61693e73a1f11bf6d985d1a4de3599ee8de9168baf78beefe6d4a6db7"
+  ],
+  "test/6b04268d7ab8ce7e.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6b04268d7ab8ce7e.jpg",
+    "fe31681982a34756a34ad3ff880abf3aaf7b2ca39d6fc30529c4cab6e7f14013"
+  ],
+  "test/6bbfb0e48a2a60c9.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6bbfb0e48a2a60c9.jpg",
+    "ced861bec33e39e6988d45f3eab2e119b8f904052742171f42d0a43ae3dcc524"
+  ],
+  "test/6d4c6945c56dfa1c.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6d4c6945c56dfa1c.jpg",
+    "dcd5402e30aebb0bff3d17da2a7cf446b329de60a5145677873a0231ff13d55e"
+  ],
+  "test/6ebf73f324c82e8c.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6ebf73f324c82e8c.jpg",
+    "b66ae0aae0b3ecf03a9c5be4e394cc50356ab1d6e4e40dbfa8608bc1252c6d29"
+  ],
+  "test/6f23d839d9bcf0c6.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6f23d839d9bcf0c6.jpg",
+    "85803cc28baffc55774f9f6f9fb62ff57ffee2c2209de660a8fe8f0aaca9768e"
+  ],
+  "test/6fc5d24cfd1f3a0d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/6fc5d24cfd1f3a0d.jpg",
+    "d390776782600b859161b762bfc4897b74edbffd62a9ca43bdac602a08f99a55"
+  ],
+  "test/70113cc5a984e3cc.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/70113cc5a984e3cc.jpg",
+    "2e775a04f4aba40b0d6bfcdf1c7b9b1ae6b51ddacb091aeed31aa4deacb80273"
+  ],
+  "test/7326dad470ac6696.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/7326dad470ac6696.jpg",
+    "502452d95e1517197e3e661d166575a8c73e10dc5bdd3d535fa00511d34ff197"
+  ],
+  "test/75a50af1fdb8dedd.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/75a50af1fdb8dedd.jpg",
+    "d7557d38a75f2580ce8950fe3162a7788b93529fafc01eae85b282bae426f5a0"
+  ],
+  "test/75a7f293757b12fd.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/75a7f293757b12fd.jpg",
+    "a464c4e9cb1d6845dd5581934eec338d591298403f18af645d8ac527a5672fe1"
+  ],
+  "test/75fbc1b2c21a284e.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/75fbc1b2c21a284e.jpg",
+    "27cb7be876024acb28a0f45bd51fd062c0c332f3a2e8383f695a78623263e6f2"
+  ],
+  "test/768ad47db0cc83bf.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/768ad47db0cc83bf.jpg",
+    "87165aab0f183a64523eaa4e7191b10adef0f0950c03cb81716745496c739700"
+  ],
+  "test/76d1843e23111eda.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/76d1843e23111eda.jpg",
+    "f69a54c2a7d7610682eec28b05f09abad22e4ca5fdc7afd445b2d9048f1fe4e3"
+  ],
+  "test/77e9f9856f19d12d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/77e9f9856f19d12d.jpg",
+    "88c826c09a53c9315b3081bed90cc7fb08d31eb847edd690716b63d2a7e77989"
+  ],
+  "test/78c60a1fcbdd9ed9.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/78c60a1fcbdd9ed9.jpg",
+    "f74a2dd52453beb357974cdef2d08e2a904eea7469c4cdd95cd2f604a0654238"
+  ],
+  "test/7f34267f10f04b4b.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/7f34267f10f04b4b.jpg",
+    "00a01f3da62a8af76ccb4681fe3a0fc1e340284f30a4eb88449a55dccfc904e4"
+  ],
+  "test/84ca45da995e26fd.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/84ca45da995e26fd.jpg",
+    "7da5ba5a664a9fee10c8bcb693f3e49d6800a362db1eff13b8b79901dd19ea6d"
+  ],
+  "test/866b0946b9b95345.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/866b0946b9b95345.jpg",
+    "9ac44e0889dc077efda68b0afaf3b60a1164bb3256f2f4ef4a0333e2f50bc3c7"
+  ],
+  "test/875a785269a4d5fa.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/875a785269a4d5fa.jpg",
+    "93bb3db59b339469a34fcdf01bedb025d99bbf98331aaf622d2805c0f9a0e490"
+  ],
+  "test/878f976a35f4337c.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/878f976a35f4337c.jpg",
+    "bebf25c7ea4598b97c70e6b27e5c79d69a3bc78bef96231440ddeeef51b1e795"
+  ],
+  "test/8a6eec9f43a9dd4d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/8a6eec9f43a9dd4d.jpg",
+    "e074444687692ca9c0ce85582d81c061eeffa1e39bf1a9f3f84995d5a3ea4faf"
+  ],
+  "test/8ac465296a30a14e.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/8ac465296a30a14e.jpg",
+    "37727a4ff5288a617823b1373c4a248f46beac20b6cf56f14bbf7c34540b787e"
+  ],
+  "test/8cc1ecda1456c4df.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/8cc1ecda1456c4df.jpg",
+    "dd73e7d68069077d279423ad9d875e79ae916fee134caff96b72699dac3f50ff"
+  ],
+  "test/8cc80b39fec7abc1.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/8cc80b39fec7abc1.jpg",
+    "b43965871291fb2e19fc5bf68f3ef15ac226868e9e1ad32ff80a49e5b03fdf88"
+  ],
+  "test/8f92c1c5ae75cc7c.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/8f92c1c5ae75cc7c.jpg",
+    "88ab79ee62cfa0ceb1a192c9ae47a6c62952094a8517f68609368b5f2d610ba7"
+  ],
+  "test/93edf0722378ca39.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/93edf0722378ca39.jpg",
+    "1c35640b77e760ea6e62ac1e021d9bc5d2aa9c89ec912730f81be5b2c3f87e71"
+  ],
+  "test/94210bf7a70ab179.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/94210bf7a70ab179.jpg",
+    "52a60bf799b2e0a2261b9baea0f21b277b0353f4af864f3fa5885e380196342a"
+  ],
+  "test/94da6c243687bb64.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/94da6c243687bb64.jpg",
+    "420106ed3680e0d550f29b91f3cb734ae4099f33f9bb631683d14a31871714a0"
+  ],
+  "test/9963deea9dbc24dd.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/9963deea9dbc24dd.jpg",
+    "a599045209df8a85ec02d2f9989556c60d569c05b3fb368660cd49a8a68d3f33"
+  ],
+  "test/9a63414e6084c3fd.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/9a63414e6084c3fd.jpg",
+    "3d302e7cf2af8e7e4e4b1c07acf114ee382824a414dfbed6159efc86a8e3a76f"
+  ],
+  "test/9a988fb78573458c.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/9a988fb78573458c.jpg",
+    "da5170ca181cb783547a437276672875965f9b82429086a4f289a0d3dc1dbb8d"
+  ],
+  "test/9b237883ded9f898.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/9b237883ded9f898.jpg",
+    "9320046876fcb52761709c79c109304416117d1470dd12c8d88213f8d89f1abf"
+  ],
+  "test/a3a4414cfdf4925b.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/a3a4414cfdf4925b.jpg",
+    "aff12f94ff390522b6ba344926883385f1f28686edf6b9c11e183cd461fd4de4"
+  ],
+  "test/a4c4566538dbcd28.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/a4c4566538dbcd28.jpg",
+    "eab185eb086e8f1e2787f9b437278f0e69b507a2b1f154123b05b9cede1d6f56"
+  ],
+  "test/a7bb18f48660ae49.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/a7bb18f48660ae49.jpg",
+    "ac10eb833ee956292f106740046405e2f250cdca25e809d86aaa4b69fbd7ca11"
+  ],
+  "test/a932b50d05ce0c0a.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/a932b50d05ce0c0a.jpg",
+    "f70abe9cc6a9e938dfe08600c80e6498d4b3ac197b3955d0426222246661d299"
+  ],
+  "test/abaa73a1ab684eb9.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/abaa73a1ab684eb9.jpg",
+    "7a4b4808807e68bc396fba7aebd92dacf35ef059ca339e06ebad759dc388a7fe"
+  ],
+  "test/ac3ee30e8fb53cfc.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/ac3ee30e8fb53cfc.jpg",
+    "059215fd2fcc1684279d85b41931ed6e529dd0f74a62e2a48e53f458dbc86aab"
+  ],
+  "test/ade5df2798de8406.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/ade5df2798de8406.jpg",
+    "3e2f1cb078dd0274905f971f59f36c36f765c25716552a4aaa228d9025c913dc"
+  ],
+  "test/af762d11789236f3.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/af762d11789236f3.jpg",
+    "4eff1a5004698b6be8a71de974bbf1f47c3f9da21440e85e6b710bbcd4c3a80e"
+  ],
+  "test/b03d181a3b30e590.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/b03d181a3b30e590.jpg",
+    "d63d2600c60af0e797adbc3d7cda173c0bcbf09257a41ac0c28ce6093ca47056"
+  ],
+  "test/b1f716ea6f05df96.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/b1f716ea6f05df96.jpg",
+    "92f5d40c4d5a28e1421b6101ec72a3b27065721f9159c7dbe7e6dbf892802600"
+  ],
+  "test/b4b4812d5a9296a2.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/b4b4812d5a9296a2.jpg",
+    "836705a700bac5f449d462a4e17782eb67785480cec1938c0fa5165b9f2a4243"
+  ],
+  "test/b51170d3172cd39b.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/b51170d3172cd39b.jpg",
+    "bcca2dee1983c1000bd2d749fdbf4f0b75e015edee0ac57d59adefb1eef1981f"
+  ],
+  "test/b851e78653915f92.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/b851e78653915f92.jpg",
+    "bd3a5820bb3af998348684e31a537218f2e69291b55074396abf640814384ea5"
+  ],
+  "test/bda2b7c67e791b33.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/bda2b7c67e791b33.jpg",
+    "2cb35e98c51a33241293c82f5072220790d3752c5d506c45dc82feb3f9b731eb"
+  ],
+  "test/bf343a3574d77095.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/bf343a3574d77095.jpg",
+    "deb306a520d9aad30df5547e8e2895ba29e573f247c60d0e2d627f60f331b418"
+  ],
+  "test/c090735b3fc85a2f.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c090735b3fc85a2f.jpg",
+    "40b1f473420287c36e3ff0d813d5240c21f82619dd934779e0eb30e03196ee80"
+  ],
+  "test/c1cf07ca97486497.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c1cf07ca97486497.jpg",
+    "c76dce6452e4f524511ef43c810d7f543797087cee49485e06d20089b04c53e9"
+  ],
+  "test/c41b5aa76b285843.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c41b5aa76b285843.jpg",
+    "df1ea2b9dd0a34648ccf7b16f0cf689b5698cc170f7bab5c3dd769047451b50c"
+  ],
+  "test/c43e4a62f67b78f8.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c43e4a62f67b78f8.jpg",
+    "0fb0b6db4c19103e177571b3dd12791c8ab24a06e6a78528f2788a568f44f247"
+  ],
+  "test/c492790c8351a169.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c492790c8351a169.jpg",
+    "354683a5c9339f37454077472f398250c8bd5aa73250bb726d05aa1e7e7895ee"
+  ],
+  "test/c6a52a9a9ceca874.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c6a52a9a9ceca874.jpg",
+    "466b5458fc1ffd165876218fb2306c99279f30bc3fa07fc8a489d9df2f569ed5"
+  ],
+  "test/c92e4646cdeb0013.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c92e4646cdeb0013.jpg",
+    "8ab0632364ffb36a6feb82ba84c4f7ca05af1da8b117d35628b55a8960347c0a"
+  ],
+  "test/c9570e3c658d45a4.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/c9570e3c658d45a4.jpg",
+    "41df3e715d37ac4a9a60e1212bb7c8825d3250695637789dc8758b3cd1de6a95"
+  ],
+  "test/ccd163014fe72255.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/ccd163014fe72255.jpg",
+    "9d75e6be00814171ee54dfb947ae0e98a8485b4e172c475a49a8065b16cc41af"
+  ],
+  "test/ccfe320e07f4f17f.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/ccfe320e07f4f17f.jpg",
+    "1c14ed25c5fbe2541458115405162b93e7d81dc37fca387db6419b808759eb23"
+  ],
+  "test/cfb34f55700ad944.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/cfb34f55700ad944.jpg",
+    "a462ad309db44172bba23c3a1b8807b72995e507e1f319c8b9861e5e0a37fc57"
+  ],
+  "test/d255637b72bc3f75.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/d255637b72bc3f75.jpg",
+    "ba10c7dc71ae2d4ed248bc0f7b2933157a2101ddd057ec6489ad45ffaf9466fc"
+  ],
+  "test/d5cdf795e1bd2a0d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/d5cdf795e1bd2a0d.jpg",
+    "381f3bdf7b6f63bbd2104e88421f84c86e8b3b6c2ca9b0a1c4ba7eea9cc44002"
+  ],
+  "test/d6d944287ee6e47d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/d6d944287ee6e47d.jpg",
+    "488b756fac34b623cce74621884630414c917f506fe5986c837084b23e7dbc39"
+  ],
+  "test/d7b3edb7d4f17d08.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/d7b3edb7d4f17d08.jpg",
+    "642e03cfb0c4139ea1db202cbc0c9be78a8d9550c1262e6db124fed696c6fa32"
+  ],
+  "test/dd5c355926b6fb33.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/dd5c355926b6fb33.jpg",
+    "015e56657abfccfd48f5311a85ab1781fd119b3af11786a6c6709eeb4a3106b9"
+  ],
+  "test/e2c84545fee94669.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/e2c84545fee94669.jpg",
+    "6aca72265638bd2d17d24f875fea939061e5316bf70287540738249fa91173bd"
+  ],
+  "test/e3caf236ec9848dd.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/e3caf236ec9848dd.jpg",
+    "83718d49c43c2f0ad432c552aa9e7ae88f8f2f5af9c96fc0c76900dec016496b"
+  ],
+  "test/e5f6a77ce93042cb.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/e5f6a77ce93042cb.jpg",
+    "4a997e8f693e4ea1bee0fe0a3d68041078a504301702e83c8de198d35fca4401"
+  ],
+  "test/e6d82f913b926fb9.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/e6d82f913b926fb9.jpg",
+    "5f06850dbb1cc4dc4eb3388c2cdb84eab6de645f9b6e7270205c45d854f03ed8"
+  ],
+  "test/e72ec29f3cd97278.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/e72ec29f3cd97278.jpg",
+    "2c79dd799a3e4db3aebcca89c947ce38be14cb121cde2623a9dc9ef2ecf67e13"
+  ],
+  "test/e7a300e35501cd7f.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/e7a300e35501cd7f.jpg",
+    "463ab131d846e08d2ae90866304eeaea03777bb2824d805a993222d337499d21"
+  ],
+  "test/e8121e8ed55e4a69.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/e8121e8ed55e4a69.jpg",
+    "cedfd744beb7b3014ee5a7b564201ec2caca144d7d6b06a762b437d1175b2ee7"
+  ],
+  "test/eadd2a0be8f03b39.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/eadd2a0be8f03b39.jpg",
+    "6f15e25a51c51f8933aae8b0953078b0a1691886b68fdafe226fd2c0ae8a9384"
+  ],
+  "test/ed75c5722216c79f.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/ed75c5722216c79f.jpg",
+    "106b83d9fab6ebb0ab45efee6bf1c9f5be69e70f2f9d89741623803dde51a38e"
+  ],
+  "test/ef9ebfc0d2e92b67.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/ef9ebfc0d2e92b67.jpg",
+    "077e7bc5d7ebf0f5c612f3a7cdecfa2f9ab866be5b5054cb5d9db6b98466c898"
+  ],
+  "test/f016b3103fdc0c1a.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/f016b3103fdc0c1a.jpg",
+    "b0e94c9afc71fb0ec838dab8b6561e4b35708cafc835d646551d9115803d0821"
+  ],
+  "test/f15f5c6821b572d2.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/f15f5c6821b572d2.jpg",
+    "52ff7d6c70e17a0e898e9289a4d7cf7dd5b92c054fc9ba962114729011847ef5"
+  ],
+  "test/f31137b97ba14ff5.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/f31137b97ba14ff5.jpg",
+    "e44fb55c53ab749462b8e2cd390ca544896f835fe67d5b976911a173ec754ef7"
+  ],
+  "test/f61378cb536c16fa.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/f61378cb536c16fa.jpg",
+    "f0dbe8eb84b5de6d07fef5203d98b708778dd89846a0fba0396fd96c3811d7ab"
+  ],
+  "test/f9731f571dac2d8e.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/f9731f571dac2d8e.jpg",
+    "93d1c8b1a2876b4891abacf2e0af24766e6aaaa84b75f99829643e83215810f7"
+  ],
+  "test/fa13f1d1ff9d524d.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/fa13f1d1ff9d524d.jpg",
+    "c3462dd5c756e32f763a6dc0465bcb4b445c47d1b0ae90180d1a169e26ad9e98"
+  ],
+  "test/fac978eef7c8f0cc.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/fac978eef7c8f0cc.jpg",
+    "08f16fbf1ab6971aaecfb545d9fdc6318bb5b84c46cdc2c24102f29e8a86df00"
+  ],
+  "test/fb9dc40243772b08.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/fb9dc40243772b08.jpg",
+    "8624a158a893cd9371c2d705ff586bc098d02a699634ebe5d29c131033190c15"
+  ],
+  "test/fe8f9fbed73ac1bc.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/fe8f9fbed73ac1bc.jpg",
+    "6976d0d0128894388118a3dbf188bc8186c0b84423edc7f71ff74c15e6876ddb"
+  ],
+  "test/ff681c0b9bab4461.jpg": [
+    "https://open-images-dataset.s3.amazonaws.com/test/ff681c0b9bab4461.jpg",
+    "b61d764632feeb36d4ca353ea8eb31af0e758e3680f00892b59a98476d55e8e7"
+  ]
+}

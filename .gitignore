@@ -1,0 +1,16 @@
+/.deps/
+/build*/
+/dist/
+/node_modules/
+__pycache__/
+*.pyc
+*.user
+*.pdb
+*.log
+*.zip
+*.onnx
+*.wasm
+*.npy
+*.npz
+/corpus/
+/.venv/

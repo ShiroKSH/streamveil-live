@@ -1,0 +1,546 @@
+#include "veil.h"
+#include "calibration.h"
+#include "character.h"
+
+static float low(float a, float b) { return a < b ? a : b; }
+static float high(float a, float b) { return a > b ? a : b; }
+static float clamp(float a, float b, float c) { return low(high(a, b), c); }
+static float width(Rect r) { return r.right - r.left; }
+static float height(Rect r) { return r.bottom - r.top; }
+static float cx(Rect r) { return (r.left + r.right) * .5f; }
+static float cy(Rect r) { return (r.top + r.bottom) * .5f; }
+static float absf(float f) { return f < 0.f ? -f : f; }
+
+static float iou(Rect a, Rect b)
+{
+    float w = low(a.right, b.right) - high(a.left, b.left);
+    float h = low(a.bottom, b.bottom) - high(a.top, b.top);
+    if (w <= 0 || h <= 0) return 0;
+    float inter = w * h;
+    return inter / (width(a) * height(a) + width(b) * height(b) - inter);
+}
+
+View sv_view(int w, int h)
+{
+    if (w < 1 || h < 1) return (View){0, 0, 0, 0};
+    float scale = low((float)SV_WIDTH / w, (float)SV_HEIGHT / h);
+    int rw = (int)high(1, w * scale + .5f);
+    int rh = (int)high(1, h * scale + .5f);
+    return (View){(SV_WIDTH - rw) / 2, (SV_HEIGHT - rh) / 2, rw, rh};
+}
+
+void sv_reset(Veil *v)
+{
+    v->track_count = v->recent_count = 0;
+}
+
+static int scene_changed(Veil *v);
+
+void sv_prepare(Veil *v, View view, int elapsed_ms)
+{
+    if (scene_changed(v) || elapsed_ms > 180 || v->view.w != view.w || v->view.h != view.h) sv_reset(v);
+    v->view = view;
+    for (int i = 0; i < SV_PIXELS; ++i) {
+        v->image[i] = v->rgba[i * 4] * (1.f / 255.f);
+        v->image[SV_PIXELS + i] = v->rgba[i * 4 + 1] * (1.f / 255.f);
+        v->image[2 * SV_PIXELS + i] = v->rgba[i * 4 + 2] * (1.f / 255.f);
+    }
+}
+
+static int covered(int id) { return id == 3 || id == 8 || id == 10 || id == 12; }
+
+// Keep a bounded, score-ordered shortlist. The model emits 5,040 anchors.
+static int shortlist(Veil *v, Detection *top, float threshold, int strict)
+{
+    const int labels[] = {2, 6, 7, 9, 11, 3, 10, 8, 12, 4};
+    const View q = v->view;
+    int n = 0;
+    for (int a = 0; a < SV_ANCHORS; a++) {
+        const float *p = v->predictions + a;
+        int label = -1;
+        float score = 0;
+        for (int j = 0; j < (strict ? 10 : 7); j++) {
+            int k = labels[j];
+            float s = p[(4 + k) * SV_ANCHORS];
+            float required = covered(k) ? high(threshold, strict ? .55f : .65f) : threshold;
+            if (v->track_count && (k == 2 || k == 6 || k == 9)) required *= .5f;
+            // Hands and folds in clothing often produce weak detections in these classes.
+            if (!strict && k == 11) required = high(threshold, low(.5f, threshold * 1.8f));
+            if (!strict && k == 7) required = high(threshold, low(.42f, threshold * 1.5f));
+            if (s >= required && s > score && s <= 1.f) { score = s; label = k; }
+        }
+        if (label < 0) continue;
+        float x = p[0], y = p[SV_ANCHORS], w = p[SV_ANCHORS * 2], h = p[SV_ANCHORS * 3];
+        if (!(x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h &&
+              w > 1 && h > 1 && w <= SV_WIDTH * 2 && h <= SV_HEIGHT * 2)) continue;
+        Rect r = {high(q.x, x - w * .5f), high(q.y, y - h * .5f),
+                  low(q.x + q.w, x + w * .5f), low(q.y + q.h, y + h * .5f)};
+        // A lower threshold may continue a tracked region, but never start one.
+        if (score < threshold) {
+            int match = 0;
+            for (int j = 0; j < v->track_count; ++j) {
+                Track old = v->tracks[j];
+                if (old.label == label && iou(old.detection, r) > .3f) { match = 1; break; }
+            }
+            if (!match) continue;
+        }
+        // Exposed regions always have priority over clothing.
+        float rank = score + !covered(label);
+        int i = n;
+        while (i > 0 && top[i-1].score < rank) {
+            if (i < 192) top[i] = top[i-1];
+            --i;
+        }
+        if (i < 192) {
+            top[i] = (Detection){r, rank, label, -1};
+            if (n < 192) ++n;
+        }
+    }
+    return n;
+}
+
+// Look for a run of mostly dark or light scan lines, such as a video player's gutters.
+static int border(const Veil *v, int origin, int end, int dir, int start, int stop, int vertical)
+{
+    int run = 0;
+    for (int i = origin; i != end; i += dir) {
+        int dark = 0, light = 0;
+        for (int j = start; j < stop; ++j) {
+            const unsigned char *p = v->rgba + 4 * (vertical ? j * SV_WIDTH + i : i * SV_WIDTH + j);
+            dark += p[0] < 53 && p[1] < 53 && p[2] < 53;
+            light += p[0] > 225 && p[1] > 225 && p[2] > 225;
+        }
+        int limit = (stop - start) * 74;
+        run = dark * 100 > limit || light * 100 > limit ? run + 1 : 0;
+        if (run == 4) return i - 3 * dir + (dir < 0);
+    }
+    return end + (dir < 0);
+}
+
+static Crop context(const Veil *v, Rect r)
+{
+    View q = v->view;
+    int x = (int)cx(r), y = (int)cy(r);
+    float span = high(width(r), height(r));
+    int side = (int)low(low(q.w, q.h), high(132.f, 3.2f * span + .5f));
+    Crop square = {(int)clamp(x - side / 2, q.x, q.x + q.w - side),
+                   (int)clamp(y - side / 2, q.y, q.y + q.h - side), side, side, 0, 0, 0};
+    int band = (int)clamp(span * .65f + .5f, 16, 54);
+    int top = (int)high(q.y, y - band), bottom = (int)low(q.y + q.h, y + band);
+    int left = border(v, x, q.x - 1, -1, top, bottom, 1);
+    int right = border(v, x, q.x + q.w, 1, top, bottom, 1);
+    if (right - left < high(36, width(r) * .7f)) return square;
+    if (q.w > q.h && (left == q.x || right == q.x + q.w)) return square;
+    if (q.w <= q.h && right - left < .8f * q.w) {
+        left = q.x;
+        right = q.x + q.w;
+    }
+    int w = right - left;
+    int a = left + w / 12, b = right - w / 12;
+    top = border(v, y, q.y - 1, -1, a, b, 0);
+    bottom = border(v, y, q.y + q.h, 1, a, b, 0);
+    int h = bottom - top;
+    if (h < high(32, height(r) * .75f) || h < .78f * w || h > 2.65f * w) return square;
+    int inset = w / 15;
+    return (Crop){left + inset, top, w - 2 * inset, h, 0, 0, 0};
+}
+
+static int assign_crop(Veil *v, Rect r)
+{
+    Crop c = context(v, r);
+    for (int i = 0; i < v->crop_count; i++) {
+        Crop prev = v->crops[i];
+        if (absf(c.x - prev.x) < .18f * c.w && absf(c.y - prev.y) < .18f * c.h &&
+            absf(c.w - prev.w) < .25f * c.w && absf(c.h - prev.h) < .25f * c.h) return i;
+    }
+    if (v->crop_count == SV_MAX_CROPS) return -1;
+    v->crops[v->crop_count] = c;
+    return v->crop_count++;
+}
+
+int sv_decode(Veil *v, float threshold, int strict)
+{
+    Detection top[192];
+    int n = shortlist(v, top, threshold, strict);
+    v->count = v->crop_count = v->overflow = 0;
+    for (int a = 0; a < n; a++) {
+        Detection d = top[a];
+        d.score -= !covered(d.label);
+        int duplicate = 0;
+        for (int i = 0; i < v->count; i++) {
+            if (iou(d.rect, v->found[i].rect) > .42f) { duplicate = 1; break; }
+        }
+        if (duplicate) continue;
+        if (v->count == SV_MAX_BOXES) {
+            if (!covered(d.label) || strict) v->overflow = 1;
+            break;
+        }
+        // In normal mode clothing is gated by a nearby region already checked on the GPU.
+        if (strict || !covered(d.label)) d.crop = assign_crop(v, d.rect);
+        v->found[v->count++] = d;
+    }
+    return v->crop_count;
+}
+
+static void resize_patch(Veil *v, Crop c, int side, int raw)
+{
+    const float means[] = {.485f, .456f, .406f}, scales[] = {.229f, .224f, .225f};
+    for (int y = 0; y < side; y++) {
+        float fy = clamp((y + .5f) * c.h / side - .5f, 0, c.h - 1);
+        int y0 = (int)fy, y1 = y0 + (y0 + 1 < c.h);
+        float ty = fy - y0;
+        for (int x = 0; x < side; x++) {
+            float fx = clamp((x + .5f) * c.w / side - .5f, 0, c.w - 1);
+            int x0 = (int)fx, x1 = x0 + (x0 + 1 < c.w);
+            float tx = fx - x0;
+            for (int k = 0; k < 3; k++) {
+                const float *p = v->image + k * SV_PIXELS + c.y * SV_WIDTH + c.x;
+                const float *a = p + y0 * SV_WIDTH, *b = p + y1 * SV_WIDTH;
+                float up = a[x0] + tx * (a[x1] - a[x0]);
+                float down = b[x0] + tx * (b[x1] - b[x0]);
+                float pixel = up + ty * (down - up);
+                v->patch[k * side * side + y * side + x] =
+                    raw ? pixel * 255.f : (side == SV_SIDE ? (pixel - means[k]) / scales[k] : 2.f * pixel - 1.f);
+            }
+        }
+    }
+}
+
+void sv_crop(Veil *v, int index)
+{
+    resize_patch(v, v->crops[index], SV_SIDE, 0);
+}
+
+static void classify(const Veil *v, Crop *c)
+{
+    float logits[3] = {0};
+    for (int j = 0; j < 3; j++) {
+        float s = sv_head[j][SV_CLASSES];
+        for (int i = 0; i < SV_CLASSES; i++) s += sv_head[j][i] * v->logits[i];
+        logits[j] = s * sv_unit;
+    }
+    float character = sv_character[SV_CLASSES];
+    for (int i = 0; i < SV_CLASSES; i++) character += sv_character[i] * v->logits[i];
+    c->art = high(logits[1] - high(logits[0], logits[2]), character * sv_character_unit);
+    c->pig = logits[2] - high(logits[0], logits[1]);
+
+    // MobileNet's ImageNet classes 341..343 are hog, boar and warthog.
+    float hog = high(v->logits[341], high(v->logits[342], v->logits[343]));
+    float object = -1000.f, pet = -1000.f;
+    for (int k = 398; k < SV_CLASSES; k++) object = high(object, v->logits[k]);
+    for (int k = 151; k <= 285; k++) pet = high(pet, v->logits[k]);
+    // At low resolution several breeds can score just below the surrounding UI.
+    int breeds = 0;
+    for (int k = 151; k <= 285; k++)
+        breeds += v->logits[k] > object - 1.5f;
+    c->possible_pet = pet > 6.f && pet > object - 1.f && breeds >= 3 && c->art < -4.f;
+    const int garments[] = {400, 411, 465, 474, 568, 578, 601, 608, 610, 614, 617,
+                            652, 655, 689, 697, 735, 834, 841, 869, 887};
+    float fabric = -1000.f;
+    for (unsigned k = 0; k < sizeof(garments) / sizeof(*garments); k++)
+        fabric = high(fabric, v->logits[garments[k]]);
+    c->clothing = low(fabric - 5.f, fabric - object + 1.8f);
+    c->animal = high(low(hog - 3.6f, hog - object + 1.7f),
+                     low(pet - 5.5f, pet - object + .5f));
+    if (c->h > c->w) {
+        float both = low(low(hog - 3.9f, pet - 4.4f), hog - object + 3.6f);
+        c->animal = high(c->animal, both);
+    }
+}
+
+void sv_classify(Veil *v, int index)
+{
+    classify(v, &v->crops[index]);
+}
+
+static int is_animal(Crop c, float confidence)
+{
+    // Require stronger evidence before suppressing a high-confidence exposure.
+    float margin = confidence >= .7f ? 2.5f : (confidence < .55f ? .85f : 1.2f);
+    return c.pig > margin || (c.art < 1.f && c.animal > (confidence >= .7f ? 1.f : 0.f));
+}
+
+int sv_rating_input(Veil *v, int index, int strict)
+{
+    Crop c = v->crops[index];
+    if (strict || c.art < -4.f || is_animal(c, 1.f)) return 0;
+    for (int i = 0; i < v->count; i++) {
+        Detection d = v->found[i];
+        if (d.crop == index && !covered(d.label) && d.score < .7f) {
+            resize_patch(v, v->crops[index], SV_RATING_SIDE, 0);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int probabilities(const float *p)
+{
+    float sum = p[0] + p[1] + p[2];
+    return sum > .99f && sum < 1.01f && p[0] >= 0 && p[0] <= 1 &&
+           p[1] >= 0 && p[1] <= 1 && p[2] >= 0 && p[2] <= 1;
+}
+
+void sv_rate(Veil *v, int index)
+{
+    // A very low R18 score may veto weak detections. It never creates a new mask.
+    if (!probabilities(v->logits)) {
+        v->overflow = 1;
+        return;
+    }
+    v->crops[index].rated_safe = v->logits[2] < .04f;
+}
+
+static int dark_line(const Veil *v, View q, int row, int i)
+{
+    int bright = 0;
+    for (int j = 0; j < 48; j++) {
+        int x = q.x + (row ? (2 * j + 1) * q.w / 96 : i);
+        int y = q.y + (row ? i : (2 * j + 1) * q.h / 96);
+        const unsigned char *p = v->rgba + 4 * (y * SV_WIDTH + x);
+        if (p[0] > 34 || p[1] > 34 || p[2] > 34) {
+            if (++bright > 1) return 0;
+        }
+    }
+    return 1;
+}
+
+// Symmetrical black bars from a player can distort the illustration rating.
+// The scene classifier never changes the coordinates of local detections.
+static int bars(const Veil *v, View q, int row)
+{
+    const int size = row ? q.h : q.w;
+    for (int i = 0; i < size * 2 / 5; i++)
+        if (!dark_line(v, q, row, i) || !dark_line(v, q, row, size - i - 1))
+            return i < 4 ? 0 : i;
+    return 0;
+}
+
+static Crop whole(View q)
+{
+    return (Crop){q.x, q.y, q.w, q.h};
+}
+
+static int cover_scene(Veil *v)
+{
+    v->masks[0] = (Rect){0, 0, 1, 1};
+    return SV_COVER;
+}
+
+void sv_scene_input(Veil *v)
+{
+    View q = v->view;
+    int h = bars(v, q, 1), w = bars(v, q, 0);
+    v->scene_view = (View){q.x + w, q.y + h, q.w - 2 * w, q.h - 2 * h};
+    resize_patch(v, whole(v->scene_view), SV_SIDE, 1);
+}
+
+int sv_scene_check(Veil *v)
+{
+    // SwiftFormer output order is graphic violence, sexual content, safe.
+    if (!probabilities(v->logits)) return cover_scene(v);
+    v->graphic = v->logits[0] >= .92f;
+    if (!v->graphic && v->logits[1] < .90f) return SV_CLEAR;
+    resize_patch(v, whole(v->scene_view), SV_SIDE, 0);
+    return SV_CONTEXT;
+}
+
+int sv_scene_confirm(Veil *v)
+{
+    Crop c = whole(v->scene_view);
+    classify(v, &c);
+    if (is_animal(c, .6f) || c.possible_pet) return SV_CLEAR;
+    if (v->graphic || c.art < -3.f) return cover_scene(v);
+    resize_patch(v, c, SV_RATING_SIDE, 0);
+    return SV_RATING;
+}
+
+int sv_scene_rate(Veil *v)
+{
+    return probabilities(v->logits) && v->logits[2] < .4f ? SV_CLEAR : cover_scene(v);
+}
+
+enum { SHIRT = 1, ANIMAL = 2 };
+
+static Rect crop_rect(Crop c)
+{
+    return (Rect){c.x, c.y, c.x + c.w, c.y + c.h};
+}
+
+static unsigned char brightness(const Veil *v, Rect r, int i)
+{
+    int x = (int)(r.left + (i % 6 + .5f) * width(r) / 6);
+    int y = (int)(r.top + (i / 6 + .5f) * height(r) / 6);
+    const unsigned char *p = v->rgba + 4 * (y * SV_WIDTH + x);
+    return (unsigned char)((p[0] + p[1] * 2 + p[2]) >> 2);
+}
+
+static int similar(const Veil *v, const Evidence *e, Rect r, int tolerance)
+{
+    int diff = 0;
+    for (int i = 0; i < 36; i++) {
+        int delta = brightness(v, r, i) - e->brightness[i];
+        diff += delta < 0 ? -delta : delta;
+    }
+    return diff <= 36 * tolerance;
+}
+
+static void mark_previews(Veil *v)
+{
+    for (int i = 0; i < v->crop_count; i++) {
+        Crop *c = &v->crops[i];
+        if (c->animal > 0 || c->animal < -3.2f || c->art >= -4 || c->h < c->w * 1.3f) continue;
+        View preview = {c->x, c->y, c->w, c->h};
+        for (int j = 0; j < v->crop_count && !c->mirrored; j++) {
+            Crop s = v->crops[j];
+            if (s.art < 1.f && (s.animal > .8f || s.pig > 2.5f))
+                c->mirrored = sv_preview_matches(v, (View){s.x, s.y, s.w, s.h}, preview);
+        }
+        for (int j = 0; j < v->recent_count && !c->mirrored; j++) {
+            const Evidence *e = &v->recent[j];
+            if (e->kind != ANIMAL || e->remaining < 80 || !similar(v, e, e->rect, 25)) continue;
+            Rect r = e->rect;
+            View source = {(int)r.left, (int)r.top, (int)width(r), (int)height(r)};
+            c->mirrored = sv_preview_matches(v, source, preview);
+        }
+    }
+}
+
+static int excluded(const Veil *v, Detection d, int strict)
+{
+    if (d.crop < 0) return 0;
+    Crop c = v->crops[d.crop];
+    if (is_animal(c, d.score)) return 1;
+    if (strict || d.score >= .7f || covered(d.label)) return 0;
+    if (c.rated_safe || ((c.mirrored || c.possible_pet) && d.score < .65f)) return 1;
+    for (int j = 0; j < v->recent_count; j++) {
+        const Evidence *e = &v->recent[j];
+        if (e->kind == ANIMAL && c.animal > -1.6f && iou(e->rect, crop_rect(c)) > .7f &&
+            similar(v, e, crop_rect(c), 18)) return 1;
+        if (e->kind == SHIRT && c.clothing > 0 && d.score < .5f && (d.label == 2 || d.label == 6)) {
+            // Compare against a moving torso, not against its old screen position.
+            for (int k = 0; k < v->count; k++) {
+                Detection torso = v->found[k];
+                if (torso.label != 2 || torso.score >= .5f) continue;
+                Rect r = torso.rect;
+                if (cx(d.rect) < r.left || cx(d.rect) > r.right ||
+                    cy(d.rect) < r.top || cy(d.rect) > r.bottom) continue;
+                if (iou(e->rect, r) > .2f && similar(v, e, r, 20)) return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void remember(Veil *v, int kind, Rect r, int ms)
+{
+    int index = v->recent_count;
+    for (int i = 0; i < v->recent_count; i++) {
+        if (v->recent[i].kind == kind && iou(v->recent[i].rect, r) > .45f) {
+            index = i;
+            break;
+        }
+    }
+    if (index >= SV_MAX_BOXES) return;
+    if (index == v->recent_count) v->recent_count++;
+    Evidence *e = &v->recent[index];
+    e->rect = r;
+    e->kind = kind;
+    e->remaining = ms;
+    for (int i = 0; i < 36; i++) e->brightness[i] = brightness(v, r, i);
+}
+
+static int allow_mask(Veil *v, Detection d, int strict)
+{
+    if (excluded(v, d, strict)) return 0;
+    if (strict || !covered(d.label)) return 1;
+    // A clothed torso alone is not evidence. Require a nearby exposed region.
+    Rect a = d.rect;
+    for (int i = 0; i < v->count; i++) {
+        Detection b = v->found[i];
+        if (covered(b.label) || excluded(v, b, strict)) continue;
+        if (absf(cx(a) - cx(b.rect)) < high(width(a), width(b.rect)) * 1.3f &&
+            absf(cy(a) - cy(b.rect)) < high(height(a), height(b.rect)) * 4.f) return 1;
+    }
+    return 0;
+}
+
+static Rect normalized(Rect a, View q, float pad)
+{
+    float dx = high(4.f, width(a) * pad), dy = high(4.f, height(a) * pad);
+    return (Rect){clamp((a.left - q.x - dx) / q.w, 0, 1),
+                  clamp((a.top - q.y - dy) / q.h, 0, 1),
+                  clamp((a.right - q.x + dx) / q.w, 0, 1),
+                  clamp((a.bottom - q.y + dy) / q.h, 0, 1)};
+}
+
+static int scene_changed(Veil *v)
+{
+    int diff = 0;
+    for (int y = 0; y < 24; y++) {
+        for (int x = 0; x < 40; x++) {
+            int k = y * 40 + x;
+            int p = 4 * ((y * 16 + 8) * SV_WIDTH + x * 16 + 8);
+            int luma = (v->rgba[p] + v->rgba[p+1] * 2 + v->rgba[p+2]) >> 2;
+            int delta = luma - v->previous[k];
+            diff += delta < 0 ? -delta : delta;
+            v->previous[k] = (unsigned char)luma;
+        }
+    }
+    return diff > 24 * 40 * 17;
+}
+
+int sv_finish(Veil *v, float padding, int elapsed_ms, int strict)
+{
+    if (v->overflow) {
+        sv_reset(v);
+        v->masks[0] = (Rect){0, 0, 1, 1};
+        return 1;
+    }
+    int kept = 0;
+    for (int i = 0; i < v->recent_count; i++) {
+        Evidence *e = &v->recent[i];
+        e->remaining -= elapsed_ms > 0 ? elapsed_ms : 1;
+        if (e->remaining > 0) v->recent[kept++] = *e;
+    }
+    v->recent_count = kept;
+    if (!strict) mark_previews(v);
+    int n = 0;
+    Track next[SV_MAX_BOXES];
+    for (int i = 0; i < v->count; i++) {
+        Detection d = v->found[i];
+        if (!allow_mask(v, d, strict)) continue;
+        Rect r = normalized(d.rect, v->view, padding);
+        next[n++] = (Track){r, d.rect, d.label, 125};
+    }
+
+    // Only bridge brief misses. A repeated mask must never renew its own TTL.
+    int fresh = n;
+    for (int i = 0; i < v->track_count && n < SV_MAX_BOXES; i++) {
+        Track old = v->tracks[i];
+        old.remaining -= elapsed_ms > 0 ? elapsed_ms : 1;
+        if (old.remaining <= 0) continue;
+        int replace = 0;
+        for (int j = 0; j < fresh; j++)
+            if (iou(old.rect, next[j].rect) > .3f) replace = 1;
+        for (int j = 0; j < v->count; j++) {
+            Detection d = v->found[j];
+            if (d.crop >= 0 && is_animal(v->crops[d.crop], d.score) &&
+                iou(old.rect, normalized(d.rect, v->view, padding)) > .1f) replace = 1;
+        }
+        if (!replace) next[n++] = old;
+    }
+    for (int i = 0; i < n; i++) {
+        v->tracks[i] = next[i];
+        v->masks[i] = next[i].rect;
+    }
+    v->track_count = n;
+    // Only direct evidence renews a veto, never a match to previous evidence.
+    for (int i = 0; i < v->count; i++) {
+        Detection d = v->found[i];
+        if (d.label == 3 && !strict) remember(v, SHIRT, d.rect, 100);
+        if (d.crop >= 0 && is_animal(v->crops[d.crop], d.score))
+            remember(v, ANIMAL, crop_rect(v->crops[d.crop]), 250);
+    }
+    return n;
+}
