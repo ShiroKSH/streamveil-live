@@ -96,6 +96,8 @@ void sv_lines(Privacy *p, int mode)
     p->mode = mode;
     p->cursor = p->count = p->locks.count = 0;
     if (!(mode & (SV_PRIVATE | SV_ALL_TEXT))) return;
+    View boxes[SV_LINES];
+    int total = 0;
     for (int i = 0; i < SV_DOC_N; i++) {
         if (!(p->scores[i] > .27f)) continue;
         int n = 1, x0 = SV_DOC_W, y0 = SV_DOC_H, x1 = 0, y1 = 0;
@@ -122,8 +124,34 @@ void sv_lines(Privacy *p, int mode)
         int h = y1 - y0 + 1, w = x1 - x0 + 1;
         if (n < 10 || h < 3 || w < 4 || sum < .51f * n) continue;
         int margin = max_i(3, (h * 7 + 5) / 10);
-        region(p, max_i(x0 - margin, 0), max_i(y0 - margin, 0),
-               min_i(x1 + margin + 1, SV_DOC_W), min_i(y1 + margin + 1, SV_DOC_H));
+        int l = max_i(x0 - margin, 0), t = max_i(y0 - margin, 0);
+        int r = min_i(x1 + margin + 1, SV_DOC_W), b = min_i(y1 + margin + 1, SV_DOC_H);
+        // A country code, the opening parenthesis or part of a card can
+        // arrive as a separate detection. Read touching words as one line.
+        for (int k = 0; k < total;) {
+            View c = boxes[k];
+            int height = min_i(b - t, c.h);
+            int dy = b + t - (c.y * 2 + c.h);
+            int gap = max_i(l - c.x - c.w, c.x - r);
+            if (gap > height / 2 || dy * 2 > height || dy * 2 < -height) {
+                k++;
+                continue;
+            }
+            l = min_i(l, c.x);
+            r = max_i(r, c.x + c.w);
+            t = min_i(t, c.y);
+            b = max_i(b, c.y + c.h);
+            boxes[k] = boxes[--total];
+        }
+        if (total == SV_LINES) {
+            sv_lock(&p->locks, (Rect){0, 0, 1, 1});
+            return;
+        }
+        boxes[total++] = (View){l, t, r - l, b - t};
+    }
+    for (int i = 0; i < total; i++) {
+        View c = boxes[i];
+        region(p, c.x, c.y, c.x + c.w, c.y + c.h);
         if (p->locks.count) break;
     }
 }

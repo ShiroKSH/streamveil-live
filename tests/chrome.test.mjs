@@ -169,6 +169,32 @@ test("each checkbox gates its own class, clears tracks and blocks conflicting sc
   assert.equal(v.blood_enabled(), 0);
 });
 
+test("phone masking keeps the country code and respects the phone switch", () => {
+  const {v} = setup();
+  const dictionary = readFileSync(join(root, "core/alphabet.h"), "utf8").split("{")[1]
+    .match(/\d+/g).map(Number);
+  const scores = new Float32Array(v.memory.buffer, v.scores(), 1280 * 736);
+  const values = new Float32Array(v.memory.buffer, v.values(), 8 * 40 * 852);
+  for (const phone of ["+7 (000) 123-45-67", "8 000 123 45 67", "+358 00 123 4567"]) {
+    for (const mode of [16, 111]) {
+      for (let y = 41; y < 53; y++) {
+        scores.fill(.95, 1280 * y + 100, 1280 * y + 127);
+        scores.fill(.95, 1280 * y + 146, 1280 * y + 297);
+      }
+      v.lines(mode);
+      assert.equal(v.batch(), 1);
+      values.fill(0);
+      Array.from(phone).forEach((letter, i) => {
+        const index = dictionary.indexOf(letter.charCodeAt(0));
+        assert.ok(index > 0);
+        values[2 * i * 852 + index] = 1;
+      });
+      v.recognize();
+      assert.equal(v.redact(), mode === 16 ? 1 : 0);
+    }
+  }
+});
+
 test("private data stays in memory and switching categories rechecks identical pixels", () => {
   const {v} = setup();
   const dictionary = readFileSync(join(root, "core/alphabet.h"), "utf8").split("{")[1]

@@ -8,6 +8,14 @@ static int hex(char c) { return digit(c) || (c >= 'a' && c <= 'f'); }
 static int field(const char *key, int mode)
 {
     // Character folding occurs in alphabet.h. Spaces and punctuation are skipped.
+    if (mode & SV_PHONE) {
+        const char *titles[] = {"tel", "mob", "phone", "mobile"};
+        for (unsigned i = 0; i < sizeof(titles) / sizeof(*titles); i++) {
+            const char *a = key, *b = titles[i];
+            while (*b && *a == *b) { ++a; ++b; }
+            if (!*a && !*b) return SV_LABEL | SV_HIDE;
+        }
+    }
     static const struct { int kind; const char *name; } fields[] = {
         {SV_PASSWORD, "password"}, {SV_PASSWORD, "passwd"}, {SV_PASSWORD, "passcode"},
         {SV_PASSWORD, "passphrase"}, {SV_PASSWORD, "pincode"}, {SV_PASSWORD, "onetimecode"},
@@ -35,7 +43,8 @@ static int field(const char *key, int mode)
         {SV_IP, "publicip"}, {SV_IP, "serverip"},
         {SV_EMAIL, "email"}, {SV_EMAIL, "adrespocty"}, {SV_EMAIL, "elektronnaapocta"},
         {SV_EMAIL, "elpocta"}, {SV_EMAIL, "elektronnyiadres"},
-        {SV_PHONE, "phonenumber"}, {SV_PHONE, "telephone"}, {SV_PHONE, "telefon"},
+        {SV_PHONE, "phonenumber"}, {SV_PHONE, "telephone"}, {SV_PHONE, "nomertelefona"},
+        {SV_PHONE, "kontaktnyinomer"}, {SV_PHONE, "nomermobilnogo"}, {SV_PHONE, "telefon"},
         {SV_PHONE, "mobilnyi"}, {SV_PHONE, "mobilephone"},
         {SV_NUMBERS, "cardnumber"}, {SV_NUMBERS, "cvv"}, {SV_NUMBERS, "bankovskaakarta"},
         {SV_NUMBERS, "accountnumber"}, {SV_NUMBERS, "kodskarty"},
@@ -79,13 +88,16 @@ static int field(const char *key, int mode)
 static int address(const char *s, int n)
 {
     for (int i = 0; i < n; ++i) {
-        if (!digit(s[i]) || (i && digit(s[i-1]))) continue;
+        if (!digit(s[i]) || (i && (digit(s[i-1]) || s[i-1] == '+' || s[i-1] == '.'))) continue;
         int j = i, octets = 0;
         while (j < n && digit(s[j])) {
             int value = 0, start = j;
             while (j < n && j - start < 4 && digit(s[j])) value = value * 10 + (s[j++] - '0');
             if (j - start > 3 || value > 255) break;
-            if (++octets == 4) return 1;
+            if (++octets == 4) {
+                if (j + 1 >= n || s[j] != '.' || !digit(s[j+1])) return 1;
+                break;
+            }
             if (j == n || (s[j] != '.' && s[j] != ',')) break;
             j++;
         }
@@ -109,14 +121,61 @@ static int address(const char *s, int n)
     return 0;
 }
 
+// Inspect complete runs before assigning a category. A card can have a
+// ten-digit prefix, and four dotted octets belong to the network switch.
+static int numbers(const char *s, int n, int mode)
+{
+    for (int i = 0; i < n;) {
+        int plus = s[i] == '+';
+        if (!plus && !digit(s[i])) { ++i; continue; }
+        int attached = !plus && i && (alpha(s[i-1]) || (s[i-1] >= 'A' && s[i-1] <= 'Z'));
+        i += plus;
+        int first = -1, digits = 0, groups = 0, size[4] = {0};
+        int dots = 0, separated = 1;
+        while (i < n) {
+            char c = s[i];
+            if (digit(c)) {
+                if (first < 0) first = i;
+                digits++;
+                if (separated) groups++;
+                if (groups <= 4) size[groups-1]++;
+                separated = 0;
+            } else if (c == ' ' || c == '-' || c == '(' || c == ')' || c == '.' ||
+                       (plus && c == '/' && digits < 7 && !separated && i + 1 < n && digit(s[i+1]))) {
+                if (c == '.' && i + 1 < n && digit(s[i+1])) dots++;
+                separated = 1;
+            } else break;
+            ++i;
+        }
+        if (attached || digits < 6 || (!plus && dots == 3 && groups == 4)) continue;
+        // The space before a clock can disappear in small date stamps.
+        if (!plus && i < n && s[i] == ':' && digits <= 10 && size[1] == 2) {
+            int date = (size[0] == 4 && size[2] == 2) || (size[0] == 2 && size[2] == 4);
+            if ((groups == 4 && date) || (groups == 3 && digits >= 9 &&
+                (size[0] == 4 || size[0] == 2))) continue;
+        }
+        int international = plus || (digits >= 10 && first + 2 < n &&
+            s[first] == '0' && s[first+1] == '0' &&
+            (size[0] == 2 || (digit(s[first+2]) && s[first+2] != '0')));
+        int local = (groups == 1 && digits >= 7 && digits <= 9) ||
+                    (groups == 3 && size[0] == 3 &&
+                     ((size[1] == 2 && size[2] == 2) || (size[1] == 3 && size[2] == 3))) ||
+                    (groups == 2 && (size[0] == 3 || size[0] == 4) && size[1] == 4);
+        if (international || local || digits == 10 || digits == 11) {
+            if (mode & SV_PHONE) return SV_HIDE;
+        } else if ((digits >= 12 || digits == 9) && (mode & SV_NUMBERS)) return SV_HIDE;
+    }
+    return 0;
+}
+
 int sv_sensitive(const char *s, int length, int mode)
 {
     if (length <= 0 || !mode) return 0;
     if (length > SV_STEPS || (mode & SV_ALL_TEXT)) return SV_HIDE;
     char key[SV_STEPS + 1], compact[SV_STEPS + 1];
     unsigned char space[SV_STEPS];
-    int letters = 0, n = 0, stars = 0, digits = 0, most = 0, plus = 0, phone = 0;
-    int big = 0, big_digits = 0, big_alpha = 0, opaque = 0, attached = 0, number = 0;
+    int letters = 0, n = 0, stars = 0;
+    int big = 0, big_digits = 0, big_alpha = 0, opaque = 0;
     for (int i = 0; i < length; ++i) {
         char c = s[i];
         if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
@@ -125,19 +184,8 @@ int sv_sensitive(const char *s, int length, int mode)
             space[n] = i > 0 && s[i-1] == ' ';
             compact[n++] = c;
         }
-        if (c == '+') { plus = 1; digits = 0; }
         stars = c == '*' ? stars + 1 : 0;
         if (stars >= 3 && (mode & SV_PASSWORD)) return SV_HIDE;
-        if (digit(c)) {
-            if (!digits) attached = i > 0 && (alpha(s[i-1]) || (s[i-1] >= 'A' && s[i-1] <= 'Z'));
-            ++digits;
-            if (digits > most && !attached) most = digits;
-            if (plus && digits >= 8) phone = 1;
-            if (!attached && !plus && digits >= 12) number = 1;
-        } else if (c != ' ' && c != '-' && c != '(' && c != ')' && c != '+') {
-            digits = 0;
-            plus = 0;
-        }
         if (alpha(c) || digit(c) || c == '_' || c == '-') {
             big++;
             big_digits += digit(c);
@@ -163,8 +211,7 @@ int sv_sensitive(const char *s, int length, int mode)
         }
     }
     if ((mode & SV_IP) && address(compact, n)) return SV_HIDE;
-    if ((phone || most == 10 || most == 11) && (mode & SV_PHONE)) return SV_HIDE;
-    if ((number || (most == 9 && !phone)) && (mode & SV_NUMBERS)) return SV_HIDE;
+    if ((mode & (SV_PHONE | SV_NUMBERS)) && numbers(s, length, mode)) return SV_HIDE;
     if (opaque && (mode & SV_KEYS)) return SV_HIDE;
     return 0;
 }

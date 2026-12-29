@@ -297,6 +297,20 @@ int main(void)
         {"car number", 0}, {"press key", 0}, {"channel name", 0}, {"stream info", 0},
         {"203.0.113.42:8080", SV_IP}, {"2001:db8:0:1::42", SV_IP},
         {"mail@example.org", SV_EMAIL}, {"+1 (202) 555-0142", SV_PHONE},
+        {"+7 (000) 123-45-67", SV_PHONE}, {"8 (000) 123-45-67", SV_PHONE},
+        {"8 000 123 45 67", SV_PHONE}, {"80001234567", SV_PHONE},
+        {"(000) 123-45-67", SV_PHONE}, {"+7.000.123.45.67", SV_PHONE},
+        {"+0001234", SV_PHONE}, {"+44 (0) 0000 123 456", SV_PHONE},
+        {"+358 00 123 4567", SV_PHONE}, {"00 44 0000 123 456", SV_PHONE},
+        {"00440000123456", SV_PHONE}, {"+000123456789012", SV_PHONE},
+        {"123-45-67", SV_PHONE}, {"555-0142", SV_PHONE}, {"000-123-456", SV_PHONE},
+        {"0000 1234", SV_PHONE}, {"5550142", SV_PHONE}, {"00001234", SV_PHONE},
+        {"nomer telefona", SV_PHONE}, {"+100 XP", 0}, {"Tel.", SV_PHONE},
+        {"Phone", SV_PHONE}, {"Mobile game", 0}, {"hotel", 0}, {"smartphone", 0},
+        {"+49 (0) 00/0001234", SV_PHONE}, {"000123456", SV_PHONE},
+        {"14-07-2030", 0}, {"2026.01.01   20:05", 0}, {"14.07.2030 20:05", 0},
+        {"2026.01.0120:05", 0}, {"14.07.203020:05", 0},
+        {"203.113.100.220", SV_IP}, {"ABC1234567890", 0}, {"1 234 567", 0},
         {"0000 0000 0000 0000", SV_NUMBERS}, {"ima polzovatela", SV_IDENTITY},
         {"CPU 37% GPU 40%", 0}, {"LIVE 18:45", 0}, {"2030-07-14", 0},
         {"1280 x 720", 0}, {"1920 x 1080 60 FPS", 0}, {"FPS 60", 0}, {"Scenes and sources", 0},
@@ -311,6 +325,17 @@ int main(void)
         CHECK(!!sv_sensitive(line, length, kind) == !!kind);
         CHECK(sv_sensitive(line, length, SV_ALL_TEXT));
     }
+    for (int prefix = 1; prefix <= 999; prefix++) {
+        const char *formats[] = {"+%d0001234", "+%d (000) 123-45-67", "+%d.000.123.45.67",
+                                 "+%d-000-123-45-67", "+ %d 00 0000 1234"};
+        for (size_t j = 0; j < sizeof(formats) / sizeof(*formats); j++) {
+            char line[SV_STEPS + 1];
+            int n = snprintf(line, sizeof(line), formats[j], prefix);
+            CHECK(n > 0 && n <= SV_STEPS);
+            CHECK(sv_sensitive(line, n, SV_PHONE) == SV_HIDE);
+            CHECK(!sv_sensitive(line, n, SV_PRIVATE & ~SV_PHONE));
+        }
+    }
     const char key_title[] = "kluc translacii";
     CHECK(sv_sensitive(key_title, sizeof(key_title)-1, SV_KEYS) == (SV_LABEL | SV_HIDE));
     const char mixed[] = "mail@example.org 192.0.2.11";
@@ -320,6 +345,15 @@ int main(void)
     const char two_numbers[] = "+1 202 555 0142 / 000000000000";
     CHECK(sv_sensitive(two_numbers, sizeof(two_numbers)-1, SV_PHONE));
     CHECK(sv_sensitive(two_numbers, sizeof(two_numbers)-1, SV_NUMBERS));
+    // Touching boxes should keep a dialling prefix attached to the number.
+    for (int y = 90; y < 102; y++) {
+        for (int x = 20; x < 42; x++) page.scores[y * SV_DOC_W + x] = .98f;
+        for (int x = 59; x < 196; x++) page.scores[y * SV_DOC_W + x] = .98f;
+        for (int x = 260; x < 306; x++) page.scores[y * SV_DOC_W + x] = .98f;
+    }
+    sv_lines(&page, SV_PHONE);
+    CHECK(page.count == 2 && page.current[0].crop.x < 20 && page.current[0].crop.w > 176);
+    CHECK(page.current[1].crop.x > 230);
     for (int y = 90; y < 102; y++)
         for (int x = 20; x < 170; x++) page.scores[y * SV_DOC_W + x] = .98f;
     sv_lines(&page, SV_ALL_TEXT);
