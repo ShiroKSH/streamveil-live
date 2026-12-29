@@ -4,66 +4,69 @@
 <h1 align="center">StreamVeil</h1>
 <p align="center">English / <a href="README.ru.md">Русский</a></p>
 
-StreamVeil detects exposed breasts, nipples, genitals and buttocks in video, photos and illustrations. It blurs, pixelates or covers the affected regions on your GPU. The models run locally. StreamVeil does not upload frames or save them to disk.
+StreamVeil masks selected body regions, blood and private text in a live video feed. Use it on a whole scene in OBS Studio or in a separate window for a Chrome tab. Detection and rendering run locally on the GPU. The filter does not upload frames or write recognized text to a log.
 
-## Download v0.1.0
+## Download v0.2.0
 
-| Download | Where to use it | GPU backend |
+| Package | Output | GPU backend |
 | --- | --- | --- |
-| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil/releases/download/v0.1.0/StreamVeil-0.1.0-OBS-Windows-x64.zip) | Effect filter on an OBS source or scene | DirectML and D3D11 |
-| [Chrome extension](https://github.com/ShiroKSH/streamveil/releases/download/v0.1.0/StreamVeil-0.1.0-Chrome.zip) | A separate window showing the selected tab | WebGPU and WebGL 2 |
+| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.0/StreamVeil-0.2.0-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
+| [Chrome extension](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.0/StreamVeil-0.2.0-Chrome.zip) | Processed view of one tab | WebGPU and WebGL 2 |
 
-Both packages include the models. [Release notes](https://github.com/ShiroKSH/streamveil/releases/tag/v0.1.0) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil/releases/download/v0.1.0/SHA256SUMS.txt)
+Both downloads include the models. [Release notes](https://github.com/ShiroKSH/streamveil/releases/tag/v0.2.0) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.0/SHA256SUMS.txt)
 
-> Check a local recording before going live. Detection can miss small images, unusual poses and stylized art. Use a solid fill when details must stay hidden.
+> Record a short test before going live. OCR can miss small text, a password without a label or a newly revealed key. Keep critical fields off the shared screen or place a fixed solid mask over them.
 
 ## OBS Studio
 
 Tested with OBS Studio 32.1.2 on Windows x64.
 
 1. Close OBS and unzip the Windows package.
-2. Copy the `streamveil` folder into `%ProgramData%\obs-studio\plugins\`. The plugin should be at `%ProgramData%\obs-studio\plugins\streamveil\bin\64bit\streamveil.dll`, with `data` and `licenses` next to `bin`.
-3. Right-click a source or scene and open Filters. Under Effect Filters, click the plus button and choose StreamVeil.
-4. The output stays dark during startup. Click Refresh status to check the DirectML adapter and analysis time.
-5. Assign a StreamVeil hotkey in Settings, Hotkeys. Test the blackout before the broadcast.
+2. Copy the `streamveil` folder into `%ProgramData%\obs-studio\plugins\`. The plugin should be at `%ProgramData%\obs-studio\plugins\streamveil\bin\64bit\streamveil.dll`, with `data` and `licenses` next to `bin`. Replace the complete plugin folder when updating.
+3. Select the program scene. In Tools choose “StreamVeil, protect current scene”. Repeating the command opens the filters without adding a duplicate. Repeat this step for each scene you broadcast. For a single source, right-click it and add StreamVeil under Filters, Effect Filters.
+4. Check the preview and use Refresh status to see the DirectML adapter and analysis time. The frame stays dark until the first check.
+5. Assign a StreamVeil blackout shortcut in Settings, Hotkeys. Test the shortcut, private data settings and transitions before streaming.
 
-Only sources with an active filter are covered. A separate copy of the input can still show the original image. To uninstall, remove the filter in OBS, close the app and delete the installed `streamveil` folder.
+A scene filter covers its combined video, including layers added later. Other scenes, separate source copies and independent browser windows need their own protection. Avoid filtering both a nested scene and its parent unless you want two passes. To uninstall, remove the filter, close OBS and delete the installed plugin folder.
 
 ## Chrome
 
 The extension has a Russian interface. Tested in Chrome for Testing 151 on Windows. The manifest requires Chrome 131 or later. Hardware WebGPU and WebGL 2 must be available.
 
 1. Unzip the Chrome package to a folder you can keep.
-2. Open `chrome://extensions`, enable Developer mode, click Load unpacked and select the folder containing `manifest.json`.
+2. Open `chrome://extensions`, enable Developer mode, click Load unpacked and select the folder containing `manifest.json`. To update, replace the files and reload the extension.
 3. Click the extension icon on the tab you want to share. Wait until the new window shows the processed video.
-4. Capture only the StreamVeil window on your stream. The original tab stays unfiltered and continues to play its own audio.
-5. Press `F` for video only, `Esc` for controls and Space in video-only mode for blackout. Assign a shortcut at `chrome://extensions/shortcuts` to cover all StreamVeil windows at once. Repeating that shortcut keeps them covered.
+4. Capture only the StreamVeil window on your stream. The original tab stays unfiltered and plays its own audio.
+5. Press `F` for video only, `Esc` for controls and Space in video-only mode for blackout. Assign a shortcut at `chrome://extensions/shortcuts` to cover all StreamVeil windows. Repeating that shortcut keeps them covered.
 
-Tab capture starts on demand and is capped at 1920 × 1080 and 60 FPS. Protected video and internal browser pages may be unavailable. Close the preview to stop capture.
+Tab capture starts on demand. Protected video and internal browser pages may be unavailable. The extension stores switches, style, numeric settings and fixed area coordinates in local extension storage. Close the preview to stop capture.
 
-## Tuning
+## Choose what to hide
 
-| Setting | Default | Effect |
-| --- | --- | --- |
-| Mask style | Blur | Choose mosaic for blocks or solid fill for an opaque mask |
-| Strength | 20 px | Increase if details are visible |
-| Padding | 30% | Increase if masks clip the edges of a region |
-| Detection threshold | 28% | Lower it for more coverage or raise it for fewer false alarms |
-| Whole scene | On | When no local masks are found, strong evidence of sexual or graphic content can cover the entire frame |
-| Strict mode | Off | Also targets underwear, covered regions and exposed male chests. This can affect ordinary shirts |
+| Control in Chrome | What it does |
+| --- | --- |
+| Зоны тела | Toggle breasts, nipples, female or male genitals, buttocks, male chest and clothing individually. Male chest is off by default. Normal mode requires nearby exposure for clothing. Higher sensitivity can also affect ordinary shirts. |
+| Кровь | Toggle localized blood detection. The optional whole-frame graphic violence check also stops when this is off. |
+| Личные данные | Select passwords and codes, stream keys and tokens, IP addresses, email, phones, long and card numbers, or labeled identity fields. All detected text and off are separate modes. |
+| Постоянная область | Select a rectangle on the preview or enter percentages. OBS offers the same option through the fixed region controls. It stays opaque even with OCR off. |
+| Способ скрытия | Select blur, mosaic or solid fill. Private data always receives a solid mask. |
 
-If a shirt triggers the filter, check strict mode first. For tiny videos in a larger layout, apply the filter to the source before shrinking it.
+The full-frame sexual content check requires all five primary exposed regions to be enabled. Whole-frame checks run only when no local content masks were found. Overlapping enabled categories can still cover the same pixels. The second detector checks ambiguous areas in photos, video and illustrations, including anime.
+
+Defaults are 28% detection threshold, 30% padding and 20 px effect radius. Lowering the threshold increases sensitivity. A reduced model input can lose small details. Protect tiny sources before scaling them down.
 
 ## What was measured
 
-On an RTX 4080 SUPER, the DirectML test produced zero masked frames on 250 PigBench test images, 3,669 Oxford-IIIT Pet photos and the 1,678-frame piglet segment in the reference clip. The main illustration in the reference clip had a mask in 599 of 599 frames. Its smaller copy had one in 571. These checks measure mask presence on specific samples. They do not measure complete coverage or guarantee a safe stream.
+On an RTX 4080 SUPER, visual checks produced no masks on 250 PigBench test frames, 3,669 Oxford-IIIT Pet photos or the 1,678-frame piglet segment in the reference clip. The main illustration in the reference clip was masked in 599 of 599 frames. These are sample counts. They say nothing about full coverage of adult material.
 
-The filter analyzes visuals. It does not interpret speech, text, personal data or age. Buffering adds video latency. If the GPU falls behind, the filter can skip incoming frames. On a processing failure, the active filter blocks output. If OBS cannot load the plugin at all or you disable it, the source is unprotected.
+The blood network detected 611 of 712 positive test images and flagged 3 of 464 negatives. The complete filter adds spatial processing and an animal check. The [evaluation notes](docs/quality.md) distinguish those results, describe the OCR tests and list known misses.
+
+StreamVeil cannot guarantee compliance with [Twitch Community Guidelines](https://safety.twitch.tv/s/article/Community-Guidelines?language=en_US). It does not interpret speech, age or the context of a broadcast. Buffering adds video latency and busy GPUs may skip incoming frames. An active filter blocks output on processing failure. If OBS cannot load the plugin or the filter is disabled, that source is unprotected.
 
 ## Development
 
 - [Build, test and package](docs/build.md) in Russian
-- [Detection pipeline, evaluation method and timings](docs/quality.md) in Russian
-- [Training the context classifiers](training/README.md) in Russian
+- [Detection pipeline and evaluation](docs/quality.md) in Russian
+- [Training and data sources](training/README.md) in Russian
 - [Changelog](CHANGELOG.md)
 - [AGPL-3.0 source license](LICENSE) and [third-party notices](NOTICE.md)
