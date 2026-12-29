@@ -9,6 +9,8 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D frame;
+uniform sampler2D privacy;
+uniform bool redacting;
 uniform int count;
 uniform int style;
 uniform float strength;
@@ -16,6 +18,10 @@ uniform vec4 masks[24];
 in vec2 uv;
 out vec4 color;
 void main() {
+  if (redacting && textureLod(privacy, uv, 0.0).r > 0.5) {
+    color = vec4(0.038, 0.045, 0.055, 1.0);
+    return;
+  }
   bool covered = false;
   for (int i = 0; i < count; i++) {
     vec4 r = masks[i];
@@ -65,12 +71,31 @@ export function createRenderer(canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.uniform1i(uniform("frame"), 0);
+  const redacting = uniform("redacting");
+  const ink = new Uint8Array(640 * 384);
+  gl.uniform1i(uniform("privacy"), 1);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, 640, 384);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.activeTexture(gl.TEXTURE0);
+
+  function solid(boxes) {
+    for (let i = 0; i < boxes.length; i += 4) {
+      const x = Math.floor(boxes[i] * 640), y = Math.floor(boxes[i + 1] * 384);
+      const right = Math.min(640, 1 + Math.floor(boxes[i + 2] * 640));
+      const bottom = Math.min(384, 1 + Math.floor(boxes[i + 3] * 384));
+      if (!(x >= 0 && y >= 0 && right > x && bottom > y)) throw new Error("Invalid redaction");
+      for (let row = y; row < bottom; row++) ink.fill(255, row * 640 + x, row * 640 + right);
+    }
+  }
   return {
     clear() {
       gl.clearColor(.025, .03, .04, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
     },
-    draw(bitmap, regions, config) {
+    draw(bitmap, regions, config, locks = []) {
       if (regions.length > 96 || regions.length % 4 || !regions.every(Number.isFinite))
         throw new Error("Invalid mask");
       if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
@@ -85,6 +110,18 @@ export function createRenderer(canvas) {
         gl.uniform4fv(masks, regions);
       }
       gl.uniform1i(count, regions.length / 4);
+      const zone = config.zone;
+      if (locks.length > 1024 || locks.length % 4 || !locks.every(Number.isFinite) ||
+          (zone && (zone.length !== 4 || !zone.every(Number.isFinite)))) throw new Error("Invalid redaction");
+      if (locks.length || zone) {
+        ink.fill(0);
+        solid(locks);
+        if (zone) solid(zone);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 640, 384, gl.RED, gl.UNSIGNED_BYTE, ink);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      gl.uniform1i(redacting, locks.length || zone ? 1 : 0);
       gl.uniform1i(style, config.style);
       gl.uniform1f(strength, config.strength);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

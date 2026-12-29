@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(streamveil VERSION 0.1.0 LANGUAGES C CXX)
+project(streamveil VERSION 0.2.0 LANGUAGES C CXX)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Use a Visual Studio x64 developer prompt")
 endif()
@@ -33,7 +33,7 @@ set(CMAKE_CXX_STANDARD 20)
 add_compile_options(/utf-8 /W4 /wd4100 /wd4244 /wd4505 /wd4191)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 
-add_library(veil STATIC core/veil.c core/mirror.c)
+add_library(veil STATIC core/veil.c core/mirror.c core/blood.c core/exposure.c core/privacy.c core/sensitive.c)
 target_include_directories(veil PUBLIC core)
 add_library(inference STATIC obs/inference.cpp)
 target_include_directories(inference PUBLIC obs)
@@ -45,6 +45,7 @@ target_link_libraries(streamveil PRIVATE libobs inference)
 set(plugin_dir streamveil)
 install(TARGETS streamveil LIBRARY DESTINATION "${plugin_dir}/bin/64bit")
 install(FILES obs/veil.effect "${SV_DEPS}/big.onnx" "${SV_DEPS}/mobile.onnx" "${SV_DEPS}/rating.onnx" "${SV_DEPS}/scene.onnx"
+              "${SV_DEPS}/hot.onnx" "${SV_DEPS}/blood.onnx" "${SV_DEPS}/text.onnx" "${SV_DEPS}/read.onnx"
         DESTINATION "${plugin_dir}/data")
 install(DIRECTORY obs/locale DESTINATION "${plugin_dir}/data")
 install(FILES "${SV_DEPS}/ort/runtimes/win-x64/native/onnxruntime.dll"
@@ -53,12 +54,15 @@ install(FILES "${SV_DEPS}/ort/runtimes/win-x64/native/onnxruntime.dll"
 install(FILES "${SV_DEPS}/ort/LICENSE" "${SV_DEPS}/ort/ThirdPartyNotices.txt" DESTINATION "${plugin_dir}/licenses/ONNX")
 install(FILES "${SV_DEPS}/dml/LICENSE.txt" "${SV_DEPS}/dml/ThirdPartyNotices.txt" DESTINATION "${plugin_dir}/licenses/DirectML")
 install(FILES LICENSE NOTICE.md licenses/Apache-2.0.txt licenses/DeepGHS-MIT.txt licenses/Scene-MIT.txt
+        licenses/TorchVision-BSD.txt
         DESTINATION "${plugin_dir}/licenses")
 
 include(CTest)
 if(BUILD_TESTING)
   add_executable(probe tests/probe.cpp)
   target_link_libraries(probe PRIVATE inference)
+  add_executable(reader tests/reader.cpp)
+  target_link_libraries(reader PRIVATE inference)
   add_executable(core_test tests/core.c)
   target_link_libraries(core_test PRIVATE veil)
   add_test(NAME masks COMMAND core_test)

@@ -65,7 +65,7 @@ struct Runtime {
         });
     }
 
-    enum class Input { Detector, Context, Rating, Scene };
+    enum class Input { Fixed, Context, Rating, Scene, Text, Read };
     Ort::Session load(const fs::path &path, Input input, int device)
     {
         Ort::SessionOptions opt;
@@ -73,7 +73,12 @@ struct Runtime {
         opt.AddConfigEntry("session.disable_cpu_ep_fallback", "1");
         if (input == Input::Scene) {
             opt.AddFreeDimensionOverrideByName("batch_size", 1);
-        } else if (input != Input::Detector) {
+        } else if (input == Input::Text || input == Input::Read) {
+            bool text = input == Input::Text;
+            opt.AddFreeDimensionOverrideByName("DynamicDimension.0", text ? 1 : SV_BATCH);
+            opt.AddFreeDimensionOverrideByName("DynamicDimension.1", text ? SV_DOC_H : SV_WORD_W);
+            if (text) opt.AddFreeDimensionOverrideByName("DynamicDimension.2", SV_DOC_W);
+        } else if (input != Input::Fixed) {
             const int side = input == Input::Context ? SV_SIDE : SV_RATING_SIDE;
             opt.AddFreeDimensionOverrideByName(side == SV_SIDE ? "batch_size" : "batch", 1);
             if (side == SV_SIDE) opt.AddFreeDimensionOverrideByName("num_channels", 3);
@@ -96,10 +101,10 @@ std::shared_ptr<Runtime> runtime(const fs::path &data)
 
 template <size_t N, size_t M, size_t D>
 void infer(Ort::Session &session, const Ort::MemoryInfo &memory, const char *input, const char *output,
-           float (&src)[N], float (&dst)[M], int w, int h, std::array<int64_t, D> shape)
+           float (&src)[N], float (&dst)[M], int w, int h, std::array<int64_t, D> shape, int batch = 1)
 {
-    int64_t dims[] = {1, 3, h, w};
-    size_t input_count = size_t(w) * h * 3, output_count = 1;
+    int64_t dims[] = {batch, 3, h, w};
+    size_t input_count = size_t(w) * h * 3 * batch, output_count = 1;
     for (auto dim : shape) output_count *= size_t(dim);
     if (input_count > N || output_count > M) throw std::runtime_error("Invalid model dimensions");
     auto x = Ort::Value::CreateTensor<float>(memory, src, input_count, dims, 4);
@@ -114,23 +119,26 @@ struct Inference::Impl {
     std::shared_ptr<Runtime> rt;
     std::string adapter;
     Ort::Session detector{nullptr}, guard{nullptr}, rating{nullptr}, scene{nullptr};
+    Ort::Session blood{nullptr}, second{nullptr}, text{nullptr}, read{nullptr};
+    std::mutex inference_lock;
     Ort::MemoryInfo memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
     explicit Impl(const fs::path &data) : rt(runtime(data))
     {
-        if (!fs::is_regular_file(data / "big.onnx") || !fs::is_regular_file(data / "mobile.onnx") ||
-            !fs::is_regular_file(data / "rating.onnx") || !fs::is_regular_file(data / "scene.onnx"))
-            throw std::runtime_error("Model file missing");
+        for (auto file : {"big.onnx", "mobile.onnx", "rating.onnx", "scene.onnx",
+                          "blood.onnx", "hot.onnx", "text.onnx", "read.onnx"})
+            if (!fs::is_regular_file(data / file)) throw std::runtime_error("Model file missing");
         for (const auto &gpu : rt->adapters) {
             try {
-                auto first = rt->load(data / "big.onnx", Runtime::Input::Detector, gpu.index);
-                auto second = rt->load(data / "mobile.onnx", Runtime::Input::Context, gpu.index);
-                auto third = rt->load(data / "rating.onnx", Runtime::Input::Rating, gpu.index);
-                auto fourth = rt->load(data / "scene.onnx", Runtime::Input::Scene, gpu.index);
-                detector = std::move(first);
-                guard = std::move(second);
-                rating = std::move(third);
-                scene = std::move(fourth);
+                using Input = Runtime::Input;
+                detector = rt->load(data / "big.onnx", Input::Fixed, gpu.index);
+                guard = rt->load(data / "mobile.onnx", Input::Context, gpu.index);
+                rating = rt->load(data / "rating.onnx", Input::Rating, gpu.index);
+                scene = rt->load(data / "scene.onnx", Input::Scene, gpu.index);
+                blood = rt->load(data / "blood.onnx", Input::Fixed, gpu.index);
+                second = rt->load(data / "hot.onnx", Input::Fixed, gpu.index);
+                text = rt->load(data / "text.onnx", Input::Text, gpu.index);
+                read = rt->load(data / "read.onnx", Input::Read, gpu.index);
                 adapter = gpu.name;
                 return;
             } catch (const Ort::Exception &) {
@@ -141,16 +149,42 @@ struct Inference::Impl {
     }
 };
 
-Inference::Inference(const fs::path &data) : impl(std::make_unique<Impl>(data)) {}
+Inference::Inference(const fs::path &data)
+{
+    // Multiple protected OBS scenes use one set of GPU weights. DirectML
+    // disallows concurrent Run calls on the same session.
+    static std::mutex loading;
+    static std::weak_ptr<Impl> sessions;
+    static fs::path directory;
+    std::lock_guard lock(loading);
+    if (directory == data) impl = sessions.lock();
+    if (!impl) {
+        impl = std::make_shared<Impl>(data);
+        directory = data;
+        sessions = impl;
+    }
+}
 Inference::~Inference() = default;
 std::string Inference::adapter() const { return impl->adapter; }
 
 int Inference::run(Veil &v, View view, const Options &opts, int elapsed)
 {
+    std::lock_guard lock(impl->inference_lock);
+    sv_select(&v, opts.categories);
+    if (!(opts.categories & (SV_BODY | SV_BLOOD))) return 0;
     sv_prepare(&v, view, elapsed);
-    infer(impl->detector, impl->memory, "images", "output0", v.image, v.predictions, SV_WIDTH, SV_HEIGHT,
-          std::array<int64_t, 3>{1, SV_PLANES, SV_ANCHORS});
-    const int crops = sv_decode(&v, opts.threshold, opts.strict);
+    int crops = 0;
+    if (opts.categories & SV_BODY) {
+        infer(impl->detector, impl->memory, "images", "output0", v.image, v.predictions, SV_WIDTH, SV_HEIGHT,
+              std::array<int64_t, 3>{1, SV_PLANES, SV_ANCHORS});
+        if (opts.categories & SV_SECOND) {
+            sv_second_input(&v);
+            infer(impl->second, impl->memory, "images", "output0", v.second, v.auxiliary, SV_HOT_SIDE, SV_HOT_SIDE,
+                  std::array<int64_t, 3>{1, SV_HOT_PLANES, SV_HOT_ANCHORS});
+            sv_fuse(&v, opts.threshold);
+        }
+        crops = sv_decode(&v, opts.threshold, opts.strict);
+    }
     auto classify = [&] {
         infer(impl->guard, impl->memory, "pixel_values", "logits", v.patch, v.logits, SV_SIDE, SV_SIDE,
               std::array<int64_t, 2>{1, SV_CLASSES});
@@ -168,8 +202,19 @@ int Inference::run(Veil &v, View view, const Options &opts, int elapsed)
             sv_rate(&v, i);
         }
     }
-    int masks = sv_finish(&v, opts.padding, elapsed, opts.strict);
-    if (masks || !opts.scene) return masks;
+    int masks = (opts.categories & SV_BODY) ? sv_finish(&v, opts.padding, elapsed, opts.strict) : 0;
+    if (opts.categories & SV_BLOOD) {
+        sv_blood_input(&v);
+        infer(impl->blood, impl->memory, "frame", "blood", v.patch, v.logits, SV_BLOOD_W, SV_BLOOD_H,
+              std::array<int64_t, 2>{1, SV_HEAT + 1});
+        const int regions = sv_blood_detect(&v);
+        for (int i = 0; i < regions; i++) {
+            sv_blood_crop(&v, i);
+            classify();
+            masks = sv_blood_finish(&v, masks, i);
+        }
+    }
+    if (masks || !sv_scene_enabled(&v)) return masks;
     sv_scene_input(&v);
     infer(impl->scene, impl->memory, "image", "probabilities", v.patch, v.logits, SV_SIDE, SV_SIDE,
           std::array<int64_t, 2>{1, 3});
@@ -183,6 +228,28 @@ int Inference::run(Veil &v, View view, const Options &opts, int elapsed)
         decision = sv_scene_rate(&v);
     }
     return decision;
+}
+
+void Inference::redact(Privacy &p, int mode)
+{
+    if (!mode) {
+        if (p.mode) sv_private_reset(&p);
+        return;
+    }
+    sv_private_input(&p);
+    {
+        std::lock_guard lock(impl->inference_lock);
+        infer(impl->text, impl->memory, "x", "fetch_name_0", p.image, p.scores, SV_DOC_W, SV_DOC_H,
+              std::array<int64_t, 4>{1, 1, SV_DOC_H, SV_DOC_W});
+    }
+    sv_lines(&p, mode);
+    while (sv_batch(&p)) {
+        std::lock_guard lock(impl->inference_lock);
+        infer(impl->read, impl->memory, "x", "fetch_name_0", p.words, p.values, SV_WORD_W, SV_WORD_H,
+              std::array<int64_t, 3>{SV_BATCH, SV_STEPS, SV_SYMBOLS}, SV_BATCH);
+        sv_recognize(&p);
+    }
+    sv_redact(&p);
 }
 
 void close_runtime()

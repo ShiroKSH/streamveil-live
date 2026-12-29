@@ -34,7 +34,8 @@ test("bundle has only the required permissions and local resources", () => {
   assert.match(csp, /connect-src 'self';/);
   assert.doesNotMatch(csp, /https?:|'unsafe-eval'/);
   for (const path of Object.values(manifest.icons)) assert.equal(bytes(path).readUInt32BE(), 0x89504e47);
-  for (const file of ["big.onnx", "mobile.onnx", "rating.onnx", "scene.onnx", "ort-wasm-simd-threaded.asyncify.wasm",
+  for (const file of ["big.onnx", "mobile.onnx", "rating.onnx", "scene.onnx",
+                      "hot.onnx", "blood.onnx", "text.onnx", "read.onnx", "ort-wasm-simd-threaded.asyncify.wasm",
     "ort.webgpu.bundle.min.mjs", "veil.wasm"]) assert.ok(readdirSync(join(dir, "runtime")).includes(file));
   assert.deepEqual(WebAssembly.Module.imports(module), []);
 });
@@ -111,4 +112,71 @@ test("uncertain regions need a current matching track, strict mode includes clot
   v.prepare(500);
   assert.equal(v.decode(.28, 0), 0);
   assert.equal(v.finish(.3, 500, 0), 0);
+});
+
+test("each checkbox gates its own class, clears tracks and blocks conflicting scene fallback", () => {
+  const {v, pred, box} = setup();
+  const html = bytes("studio.html").toString();
+  const controls = Object.fromEntries([...html.matchAll(/name="(\w+)" data-filter="(\d+)"/g)]
+    .map(([, key, value]) => [key, Number(value)]));
+  assert.deepEqual(controls, {chest: 1, nipples: 2, female: 4, male: 8, rear: 16, clothing: 32,
+    torso: 64, blood: 128, violence: 256, scene: 512, second: 1024});
+  const logits = new Float32Array(v.memory.buffer, v.logits(), 1000);
+  v.prepare(20);
+  for (const [subject, label] of Object.entries({chest: 2, nipples: 6, female: 9, male: 7, rear: 11,
+    clothing: 3, torso: 4})) {
+    pred.fill(0);
+    box(0, label, .88, 125, 100);
+    v.select_categories(2047);
+    assert.equal(v.decode(.28, 1), 1);
+    assert.equal(v.finish(.3, 20, 1), 1);
+    v.select_categories(2047 ^ controls[subject]);
+    assert.equal(v.decode(.28, 1), 0);
+    assert.equal(v.finish(.3, 20, 1), 0);
+    if (controls[subject] < 32) {
+      logits.set([0, .98, .02]);
+      assert.equal(v.scene_check(), 0);
+    }
+  }
+  v.select_categories(2047 ^ controls.blood);
+  logits.set([.99, .01, 0]);
+  assert.equal(v.scene_check(), 0);
+  logits[500] = .999;
+  assert.equal(v.blood_detect(), 0);
+  v.select_categories(controls.blood);
+  assert.equal(v.blood_detect(), 1);
+  assert.equal(v.scene_enabled(), 0);
+  assert.equal(v.body_enabled(), 0);
+  v.select_categories(0);
+  assert.equal(v.blood_enabled(), 0);
+});
+
+test("private data stays in memory and switching categories rechecks identical pixels", () => {
+  const {v} = setup();
+  const dictionary = readFileSync(join(root, "core/alphabet.h"), "utf8").split("{")[1]
+    .match(/\d+/g).map(Number);
+  const scores = new Float32Array(v.memory.buffer, v.scores(), 1280 * 736);
+  const values = new Float32Array(v.memory.buffer, v.values(), 8 * 40 * 852);
+  const page = new Uint8Array(v.memory.buffer, v.page(), scores.length * 4);
+  page.fill(185);
+  function line(mode) {
+    for (let y = 41; y < 53; y++) scores.fill(.95, 1280 * y + 100, 1280 * y + 204);
+    v.lines(mode);
+    if (v.batch()) {
+      values.fill(0);
+      Array.from("203.0.113.42").forEach((letter, i) => {
+        const index = dictionary.indexOf(letter.charCodeAt(0));
+        assert.ok(index > 0);
+        values[2 * i * 852 + index] = 1;
+      });
+      v.recognize();
+    }
+    return v.redact();
+  }
+  assert.equal(line(127), 1);
+  assert.equal(line(127), 1);
+  assert.equal(line(123), 0);
+  assert.equal(line(128), 1);
+  v.private_reset();
+  assert.equal(page.some(x => x), false);
 });

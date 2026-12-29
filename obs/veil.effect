@@ -39,9 +39,10 @@ float4 shrink(Vertex v) : TARGET
 
 float4 compose(Vertex v) : TARGET
 {
-    if (regions.Sample(point_sampler, v.uv).r < 0.5)
+    float mask = regions.Sample(point_sampler, v.uv).r;
+    if (mask < 0.25)
         return image.Sample(linear_sampler, v.uv);
-    if (style == 2)
+    if (mask > 0.75 || style == 2)
         return float4(0.038, 0.045, 0.055, 1.0);
     if (style == 1)
         return float4(blurred.Sample(point_sampler, v.uv).rgb, 1.0);

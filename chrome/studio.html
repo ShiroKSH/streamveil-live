@@ -31,6 +31,7 @@
       </div>
       <div class="stage">
         <canvas id="screen" width="1280" height="720" aria-label="Вывод StreamVeil"></canvas>
+        <div id="selection" hidden></div>
         <div id="cover">
           <svg viewBox="0 0 40 40"><path d="M5 13V6h8m14 0h8v7M5 27v7h8m14 0h8v-7M13 18h14v10H13zm3 0v-3a4 4 0 0 1 8 0v3"/></svg>
           <h2 id="message">Кадр закрыт</h2>
@@ -90,18 +91,61 @@
           <input type="range" id="threshold" name="threshold" min="10" max="90" value="28" aria-describedby="thresholdHint">
           <p id="thresholdHint">Чем ниже порог, тем больше областей скроет фильтр.</p>
         </div>
-        <div class="strict">
-          <label for="scene">Проверять сцену целиком<input type="checkbox" role="switch" id="scene" name="scene" checked aria-describedby="sceneHint"></label>
-          <p id="sceneHint">Если отдельных масок нет, фильтр может скрыть весь кадр при признаках секса или жестокости.</p>
-        </div>
-        <div class="strict">
-          <label for="strict">Строгий режим<input type="checkbox" role="switch" id="strict" name="strict" aria-describedby="strictHint"></label>
-          <p id="strictHint">Скрывает также бельё и закрытую грудь. Может затронуть обычную одежду.</p>
+        <div class="choices">
+          <details class="strict" id="bodyOptions">
+            <summary>Зоны тела<output id="bodyStatus"></output></summary>
+            <label for="chest">Женская грудь<input type="checkbox" role="switch" id="chest" name="chest" data-filter="1" checked></label>
+            <label for="nipples">Соски<input type="checkbox" role="switch" id="nipples" name="nipples" data-filter="2" checked></label>
+            <label for="female">Женские гениталии<input type="checkbox" role="switch" id="female" name="female" data-filter="4" checked></label>
+            <label for="male">Мужские гениталии<input type="checkbox" role="switch" id="male" name="male" data-filter="8" checked></label>
+            <label for="rear">Ягодицы<input type="checkbox" role="switch" id="rear" name="rear" data-filter="16" checked></label>
+            <label for="torso">Мужская грудь<input type="checkbox" role="switch" id="torso" name="torso" data-filter="64"></label>
+            <label for="clothing">Бельё в выбранных зонах<input type="checkbox" role="switch" id="clothing" name="clothing" data-filter="32" checked></label>
+            <label for="second">Второй детектор<input type="checkbox" role="switch" id="second" name="second" data-filter="1024" checked></label>
+            <label for="scene">Откровенные сцены целиком<input type="checkbox" role="switch" id="scene" name="scene" data-filter="512" checked></label>
+            <p id="sceneHint">Весь кадр можно закрывать, когда включены первые пять зон.</p>
+            <label for="strict">Повышенная чувствительность<input type="checkbox" role="switch" id="strict" name="strict"></label>
+            <p>Может затронуть обычную одежду.</p>
+          </details>
+          <div class="strict injury">
+            <label for="blood">Кровь<input type="checkbox" role="switch" id="blood" name="blood" data-filter="128" checked></label>
+            <label for="violence">Жестокие сцены целиком<input type="checkbox" role="switch" id="violence" name="violence" data-filter="256" checked></label>
+          </div>
+          <details class="strict" id="textOptions">
+            <summary>Личные данные<output id="textStatus"></output></summary>
+            <select id="privacy" name="privacy" aria-label="Режим скрытия текста">
+              <option value="1">Выбранные данные</option>
+              <option value="2">Весь найденный текст</option>
+              <option value="0">Не проверять текст</option>
+            </select>
+            <div id="privateFields">
+              <label for="password">Пароли и коды входа<input type="checkbox" role="switch" id="password" name="password" data-private="1" checked></label>
+              <label for="keys">Ключи трансляции и токены<input type="checkbox" role="switch" id="keys" name="keys" data-private="2" checked></label>
+              <label for="ip">IP-адреса<input type="checkbox" role="switch" id="ip" name="ip" data-private="4" checked></label>
+              <label for="email">Электронная почта<input type="checkbox" role="switch" id="email" name="email" data-private="8" checked></label>
+              <label for="phone">Номера телефонов<input type="checkbox" role="switch" id="phone" name="phone" data-private="16" checked></label>
+              <label for="numbers">Карты и длинные номера<input type="checkbox" role="switch" id="numbers" name="numbers" data-private="32" checked></label>
+              <label for="identity">Имена, адреса и документы по подписям полей<input type="checkbox" role="switch" id="identity" name="identity" data-private="64" checked></label>
+            </div>
+            <p>Личные данные всегда закрываются заливкой.</p>
+          </details>
+          <details class="strict" id="areaOptions">
+            <summary>Постоянная область<output id="zoneStatus"></output></summary>
+            <label for="pin">Закрывать область заливкой<input type="checkbox" role="switch" id="pin" name="pin"></label>
+            <button type="button" id="selectArea" aria-pressed="false">Выделить на видео</button>
+            <div class="coordinates">
+              <label>Слева, %<input type="number" name="zone_left" min="0" max="99" step="1" value="0"></label>
+              <label>Сверху, %<input type="number" name="zone_top" min="0" max="99" step="1" value="0"></label>
+              <label>Ширина, %<input type="number" name="zone_width" min="1" max="100" step="1" value="25"></label>
+              <label>Высота, %<input type="number" name="zone_height" min="1" max="100" step="1" value="10"></label>
+            </div>
+            <p>Область остаётся закрытой при выключенной проверке текста.</p>
+          </details>
         </div>
       </form>
       <p class="notice">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
-        <span>Проверяйте кадр перед эфиром. Фильтр может пропустить мелкие детали.</span>
+        <span id="notice">Мелкий текст и пароли без подписи могут остаться видны. Для важных полей задайте постоянную область.</span>
       </p>
     </aside>
   </main>

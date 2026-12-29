@@ -34,6 +34,19 @@ export async function testRenderer() {
         }
       }
     }
+    for (const style of [0, 1, 2]) {
+      target.draw(bitmap, new Float32Array([0, 0, 1, 1]),
+        {style, strength: 16, zone: [.75, .75, 1, 1]}, new Float32Array([.25, .25, .50, .50]));
+      gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, buffer);
+      for (const [x, y] of [[48, 48], [112, 112]]) {
+        const index = (x + (size - y - 1) * size) * 4;
+        if (buffer[index] > 16 || buffer[index + 2] > 16 || buffer[index+3] !== 255)
+          throw new Error("Overlapping private mask was not opaque");
+      }
+    }
+    target.draw(bitmap, new Float32Array(), {style: 2, strength: 16});
+    gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, buffer);
+    if (buffer[(49 + (size - 49) * size) * 4] < 200) throw new Error("Previous text mask survived");
     target.clear();
     gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, buffer);
     if (buffer.some((c, i) => i % 4 === 3 ? c !== 255 : c > 16)) throw new Error("Blackout failed");

@@ -1,10 +1,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-#include "veil.h"
+#include "privacy.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 static Veil v;
+static Privacy page;
 static void box(int i, int label, float score, float cx, float cy, float w, float h)
 {
     float *p = v.predictions + i;
@@ -185,6 +186,77 @@ int main(void)
     sv_scene_input(&v);
     CHECK(v.scene_view.x == 200 && v.scene_view.w == 240 && v.scene_view.h == 360);
     CHECK(v.view.x == 0 && v.view.w == 640 && fabsf(v.patch[0] - 133.f) < .001f);
-    puts("mask tests passed");
+    const int labels[] = {2, 6, 9, 7, 11, 4, 3, 8, 10, 12};
+    const int flags[] = {SV_CHEST, SV_NIPPLES, SV_FEMALE, SV_MALE, SV_REAR, SV_TORSO,
+                         SV_CLOTHING, SV_CLOTHING, SV_CLOTHING, SV_CLOTHING};
+    for (int i = 0; i < 10; i++) {
+        memset(v.predictions, 0, sizeof(v.predictions));
+        sv_select(&v, SV_DEFAULT | SV_TORSO);
+        box(0, labels[i], .94f, 160, 192, 64, 36);
+        CHECK(sv_decode(&v, .28f, 1) == 1);
+        CHECK(sv_finish(&v, .25f, 16, 1) == 1);
+        sv_select(&v, (SV_DEFAULT | SV_TORSO) & ~flags[i]);
+        CHECK(sv_decode(&v, .28f, 1) == 0);
+        CHECK(sv_finish(&v, .25f, 16, 1) == 0);
+    }
+    sv_select(&v, SV_DEFAULT & ~SV_BLOOD);
+    v.logits[0] = .99f; v.logits[1] = .01f; v.logits[2] = 0;
+    CHECK(sv_scene_check(&v) == SV_CLEAR);
+    sv_select(&v, SV_DEFAULT & ~SV_CHEST);
+    v.logits[0] = .01f; v.logits[1] = .99f;
+    CHECK(sv_scene_check(&v) == SV_CLEAR);
+    sv_select(&v, SV_DEFAULT & ~(SV_CHEST | SV_BLOOD));
+    CHECK(!sv_scene_enabled(&v));
+    memset(v.logits, 0, sizeof(v.logits));
+    v.logits[0] = v.logits[1 + 6*40 + 10] = v.logits[1 + 6*40 + 11] = 1.f;
+    v.logits[1 + 12*40 + 19] = .73f;
+    CHECK(!sv_blood_detect(&v));
+    sv_select(&v, SV_DEFAULT);
+    CHECK(sv_blood_detect(&v) == 2);
+    CHECK(v.stains[0].left <= 160 && v.stains[0].right >= 192 && v.stains[0].right < 224);
+    sv_blood_crop(&v, 0);
+    memset(v.logits, 0, sizeof(v.logits));
+    v.logits[341] = 15;
+    CHECK(sv_blood_finish(&v, 0, 0) == 0);
+    memset(v.logits, 0, sizeof(v.logits));
+    CHECK(sv_blood_finish(&v, 0, 0) == 1);
+
+    const struct { const char *line; int kind; } samples[] = {
+        {"Password", SV_PASSWORD}, {"parol", SV_PASSWORD}, {"pin-kod", SV_PASSWORD},
+        {"***", SV_PASSWORD}, {"API key", SV_KEYS}, {"apl key", SV_KEYS}, {"kluc translacii", SV_KEYS},
+        {"203.0.113.42:8080", SV_IP}, {"2001:db8:0:1::42", SV_IP},
+        {"mail@example.org", SV_EMAIL}, {"+1 (202) 555-0142", SV_PHONE},
+        {"0000 0000 0000 0000", SV_NUMBERS}, {"ima polzovatela", SV_IDENTITY},
+        {"CPU 37% GPU 40%", 0}, {"LIVE 18:45", 0}, {"2030-07-14", 0},
+        {"1280 x 720", 0}, {"FPS 60", 0}, {"Scenes and sources", 0},
+        {"@channel", 0}, {"hello @streamer thanks", 0}, {"abc1234567890", 0},
+        {"fps 6.4 38.12/70.21ms", 0}, {"999.33.12.1", 0}
+    };
+    for (size_t i = 0; i < sizeof(samples) / sizeof(*samples); i++) {
+        const char *line = samples[i].line;
+        int length = (int)strlen(line), kind = samples[i].kind;
+        CHECK(!!sv_sensitive(line, length, SV_PRIVATE) == !!kind);
+        CHECK(!sv_sensitive(line, length, SV_PRIVATE & ~kind));
+        CHECK(!!sv_sensitive(line, length, kind) == !!kind);
+        CHECK(sv_sensitive(line, length, SV_ALL_TEXT));
+    }
+    for (int y = 90; y < 102; y++)
+        for (int x = 20; x < 170; x++) page.scores[y * SV_DOC_W + x] = .98f;
+    sv_lines(&page, SV_ALL_TEXT);
+    CHECK(page.count == 1 && sv_batch(&page) == 0);
+    sv_redact(&page);
+    CHECK(page.locks.count == 1);
+    page.current[0] = (Line){{30, 20, 86, 16}, SV_LABEL | SV_HIDE, 0};
+    page.current[1] = (Line){{121, 20, 130, 16}, 0, 1};
+    page.current[2] = (Line){{420, 20, 80, 16}, 0, 2};
+    page.count = 3;
+    page.locks.count = 0;
+    sv_redact(&page);
+    CHECK(page.locks.count == 2);
+    page.previous[230] = 31;
+    page.rgba[11] = 56;
+    sv_private_reset(&page);
+    CHECK(!page.previous[230] && !page.rgba[11] && !page.count && !page.locks.count);
+    puts("mask and privacy tests passed");
     return 0;
 }

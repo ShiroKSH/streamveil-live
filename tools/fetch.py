@@ -12,6 +12,21 @@ ROOT = Path(__file__).resolve().parents[1]
 HF = "https://huggingface.co/"
 NUGET = "https://api.nuget.org/v3-flatcontainer/"
 MODELS = {
+    "blood.onnx": (
+        None, "031b290c77e410fd1a0030d8c7e00045f9e7cc4a886552429f8a86fa63f6c013",
+    ),
+    "hot.onnx": (
+        HF + "Perfectfox256/hotscreen-detection-models/resolve/8134f9ea866820684cdb9f022a5ce3d306bed0a2/yolo-07-2025/hs-real-anime-y11n-640-fp32.onnx",
+        "fecf08b62cf091df6b46222e163ac1721570d5f0a9cffa93591e5bb46f61bccf",
+    ),
+    "text.onnx": (
+        HF + "PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
+        "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+    ),
+    "read.onnx": (
+        HF + "PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx/resolve/2cef88145434beb8afa9dd82d77d799eb1ad7b29/inference.onnx",
+        "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5",
+    ),
     "scene.onnx": (
         HF + "OwenElliott/image-safety-classifier-xs/resolve/2b33625727f94d117e9896bec2521d8fa030caa2/onnx/image-safety-classifier-xs.onnx",
         "8c28c49d9075f3ad15ebdc2961f02d5b3f99be944815b848b49c9f0e6f3fb689",
@@ -93,7 +108,14 @@ if __name__ == "__main__":
         manifest.update(SDK)
     for name, spec in manifest.items():
         target = args.dir / name
-        fetch(target, *spec)
+        if spec[0] is None:
+            source = ROOT / "models" / name
+            if not verified(source, spec[1]):
+                raise ValueError(f"{name} checksum mismatch")
+            if source.resolve() != target.resolve():
+                shutil.copyfile(source, target)
+        else:
+            fetch(target, *spec)
         if name.endswith(".zip"):
             with ZipFile(target) as package:
                 package.extractall(args.dir / target.stem)

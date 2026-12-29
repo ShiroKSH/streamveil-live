@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "StreamVeil",
-  "description": "Скрывает откровенные области на видео из выбранной вкладки в отдельном окне. Обработка на видеокарте.",
-  "version": "0.1.0",
+  "description": "Скрывает в отдельном окне выбранные категории 18+, кровь и личные данные из вкладки. Локальная обработка на видеокарте.",
+  "version": "0.2.0",
   "minimum_chrome_version": "131",
   "permissions": ["activeTab", "tabCapture"],
   "commands": {

@@ -3,6 +3,7 @@
 #include <graphics/vec4.h>
 #include <util/platform.h>
 #include "inference.hpp"
+#include "scene.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -11,6 +12,7 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <windows.h>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("streamveil", "en-US")
@@ -23,6 +25,7 @@ const char *tr(const char *text) { return obs_module_text(text); }
 
 struct Result {
     Rect masks[SV_MAX_BOXES];
+    Locks locks{};
     int count = 0;
     int slot = -1;
     unsigned generation = 0;
@@ -41,7 +44,8 @@ class Analyzer {
     std::condition_variable wake;
     State state = State::Loading;
     bool stop = false;
-    Veil frame{};
+    std::unique_ptr<Veil> frame;
+    std::unique_ptr<Privacy> privacy;
     Job job{};
     std::string gpu;
     int ms = 0;
@@ -51,6 +55,8 @@ class Analyzer {
     {
         try {
             Inference detector(data);
+            frame = std::make_unique<Veil>();
+            privacy = std::make_unique<Privacy>();
             auto adapter = detector.adapter();
             blog(LOG_INFO, "[StreamVeil] DirectML on %s", adapter.c_str());
             std::unique_lock lock(mutex);
@@ -70,8 +76,13 @@ class Analyzer {
                     elapsed = int(std::chrono::duration_cast<std::chrono::milliseconds>(job.frame.sampled - last).count());
                 generation = job.frame.generation;
                 last = job.frame.sampled;
-                job.frame.count = detector.run(frame, job.view, job.opts, elapsed);
-                std::copy_n(frame.masks, job.frame.count, job.frame.masks);
+                job.frame.count = detector.run(*frame, job.view, job.opts, elapsed);
+                std::copy_n(frame->masks, job.frame.count, job.frame.masks);
+                detector.redact(*privacy, job.opts.privacy);
+                job.frame.locks = privacy->locks;
+                const auto &o = job.opts;
+                if (o.pin && o.w && o.h)
+                    sv_lock(&job.frame.locks, {o.x * .01f, o.y * .01f, (o.x + o.w) * .01f, (o.y + o.h) * .01f});
                 lock.lock();
                 ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
                 state = State::Done;
@@ -119,11 +130,15 @@ public:
         std::lock_guard lock(mutex);
         return state == State::Idle;
     }
-    void submit(Job next, const uint8_t *rgba, uint32_t stride)
+    void submit(Job next, const uint8_t *rgba, uint32_t stride, const uint8_t *document, uint32_t pitch)
     {
         std::lock_guard lock(mutex);
         for (int y = 0; y < SV_HEIGHT; y++)
-            std::memcpy(frame.rgba + y * SV_WIDTH * 4, rgba + y * stride, SV_WIDTH * 4);
+            std::memcpy(frame->rgba + y * SV_WIDTH * 4, rgba + y * stride, SV_WIDTH * 4);
+        if (document) {
+            for (int y = 0; y < SV_DOC_H; y++)
+                std::memcpy(privacy->rgba + y * SV_DOC_W * 4, document + y * pitch, SV_DOC_W * 4);
+        }
         job = next;
         state = State::Queued;
         wake.notify_one();
@@ -132,8 +147,8 @@ public:
 
 struct Graphics {
     gs_texrender_t *slots[3]{};
-    gs_texrender_t *preview = nullptr, *reduced = nullptr;
-    gs_stagesurf_t *stage = nullptr;
+    gs_texrender_t *preview = nullptr, *reduced = nullptr, *document = nullptr;
+    gs_stagesurf_t *stage = nullptr, *text = nullptr;
     gs_texture_t *mask = nullptr;
     gs_effect_t *effect = nullptr;
     bool valid = false;
@@ -145,10 +160,12 @@ struct Graphics {
         preview = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
         reduced = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
         stage = gs_stagesurface_create(SV_WIDTH, SV_HEIGHT, GS_RGBA);
+        document = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+        text = gs_stagesurface_create(SV_DOC_W, SV_DOC_H, GS_RGBA);
         mask = gs_texture_create(SV_WIDTH, SV_HEIGHT, GS_R8, 1, nullptr, GS_DYNAMIC);
         char *path = obs_module_file("veil.effect"), *errors = nullptr;
         if (path) effect = gs_effect_create_from_file(path, &errors);
-        valid = slots[0] && slots[1] && slots[2] && preview && reduced && stage && mask && effect;
+        valid = slots[0] && slots[1] && slots[2] && preview && reduced && stage && mask && effect && document && text;
         if (!valid) blog(LOG_ERROR, "[StreamVeil] Unable to create graphics resources: %s", errors ? errors : "");
         bfree(errors);
         bfree(path);
@@ -160,6 +177,8 @@ struct Graphics {
         for (auto slot : slots) gs_texrender_destroy(slot);
         gs_texrender_destroy(preview);
         gs_texrender_destroy(reduced);
+        gs_texrender_destroy(document);
+        gs_stagesurface_destroy(text);
         gs_stagesurface_destroy(stage);
         gs_texture_destroy(mask);
         gs_effect_destroy(effect);
@@ -238,6 +257,12 @@ struct Filter {
         gs_matrix_pop();
         gs_texrender_end(g.preview);
         gs_stage_texture(g.stage, gs_texrender_get_texture(g.preview));
+        if (active.privacy) {
+            if (!begin(g.document, SV_DOC_W, SV_DOC_H, 0)) return false;
+            draw(tex, SV_DOC_W, SV_DOC_H);
+            gs_texrender_end(g.document);
+            gs_stage_texture(g.text, gs_texrender_get_texture(g.document));
+        }
         staged = {};
         staged.slot = i;
         staged.sampled = Clock::now();
@@ -251,12 +276,13 @@ struct Filter {
         uint32_t pitch = 0;
         if (!gs_texture_map(g.mask, &ptr, &pitch)) return false;
         for (int y = 0; y < SV_HEIGHT; y++) std::memset(ptr + pitch * y, 0, SV_WIDTH);
-        for (int i = 0; i < visible.count; i++) {
-            Rect r = visible.masks[i];
+        for (int i = 0; i < visible.count + visible.locks.count; i++) {
+            bool solid = i >= visible.count;
+            Rect r = solid ? visible.locks.boxes[i - visible.count] : visible.masks[i];
             int x = int(r.left * float(SV_WIDTH)), top = int(r.top * float(SV_HEIGHT));
             int right = std::min<int>(int(r.right * float(SV_WIDTH)) + 1, SV_WIDTH);
             int bottom = std::min<int>(int(r.bottom * float(SV_HEIGHT)) + 1, SV_HEIGHT);
-            for (int y = top; y < bottom; y++) std::memset(ptr + pitch * y + x, 255, right - x);
+            for (int y = top; y < bottom; y++) std::memset(ptr + pitch * y + x, solid ? 255 : 127, right - x);
         }
         gs_texture_unmap(g.mask);
         return true;
@@ -269,7 +295,7 @@ struct Filter {
             running = -1;
             if (result.generation == generation) {
                 visible = result;
-                if (visible.count && !upload_mask()) return false;
+                if ((visible.count || visible.locks.count) && !upload_mask()) return false;
             }
         }
         // Never reuse a full-resolution texture while its preview is being checked.
@@ -277,7 +303,14 @@ struct Filter {
             uint8_t *ptr = nullptr;
             uint32_t stride = 0;
             if (!gs_stagesurface_map(g.stage, &ptr, &stride)) return false;
-            analyzer.submit({active, sv_view(width, height), staged}, ptr, stride);
+            uint8_t *document = nullptr;
+            uint32_t pitch = 0;
+            if (active.privacy && !gs_stagesurface_map(g.text, &document, &pitch)) {
+                gs_stagesurface_unmap(g.stage);
+                return false;
+            }
+            analyzer.submit({active, sv_view(width, height), staged}, ptr, stride, document, pitch);
+            if (active.privacy) gs_stagesurface_unmap(g.text);
             gs_stagesurface_unmap(g.stage);
             running = staged.slot;
             staged.slot = -1;
@@ -291,7 +324,7 @@ struct Filter {
         if (visible.slot < 0 || Clock::now() - visible.sampled > std::chrono::milliseconds(750)) return false;
         auto tex = gs_texrender_get_texture(g.slots[visible.slot]);
         if (!tex) return false;
-        if (!visible.count) {
+        if (!visible.count && !visible.locks.count) {
             draw(tex, width, height);
             return true;
         }
@@ -354,12 +387,28 @@ struct Filter {
     }
 };
 
+struct Choice { const char *key, *title; int flag; };
+
+constexpr Choice subjects[] = {{"chest", "Chest", SV_CHEST}, {"nipples", "Nipples", SV_NIPPLES},
+    {"female", "Female", SV_FEMALE}, {"male", "Male", SV_MALE}, {"rear", "Rear", SV_REAR},
+    {"torso", "Torso", SV_TORSO}, {"clothing", "Clothing", SV_CLOTHING},
+    {"second", "Second", SV_SECOND}, {"scene", "Scene", SV_ADULT}};
+constexpr Choice violence[] = {{"blood", "Blood", SV_BLOOD}, {"violence", "Violence", SV_VIOLENCE}};
+constexpr Choice private_data[] = {{"password", "Password", SV_PASSWORD}, {"keys", "Keys", SV_KEYS},
+    {"ip", "IP", SV_IP}, {"email", "Email", SV_EMAIL}, {"phone", "Phone", SV_PHONE},
+    {"numbers", "Numbers", SV_NUMBERS}, {"identity", "Identity", SV_IDENTITY}};
+
 void defaults(obs_data_t *s)
 {
     obs_data_set_default_int(s, "threshold", 28);
     obs_data_set_default_int(s, "padding", 30);
     obs_data_set_default_int(s, "strength", 20);
-    obs_data_set_default_bool(s, "scene", true);
+    for (auto item : subjects) obs_data_set_default_bool(s, item.key, item.flag & SV_DEFAULT);
+    for (auto item : violence) obs_data_set_default_bool(s, item.key, true);
+    for (auto item : private_data) obs_data_set_default_bool(s, item.key, true);
+    obs_data_set_default_int(s, "privacy", 1);
+    obs_data_set_default_int(s, "zone_width", 25);
+    obs_data_set_default_int(s, "zone_height", 10);
 }
 
 // OBS bypasses a filter that returns null from create. Keep a small handle even
@@ -378,10 +427,21 @@ void update(void *ptr, obs_data_t *s)
         return int(std::clamp<long long>(obs_data_get_int(s, key), a, b));
     };
     f.panic.store(obs_data_get_bool(s, "blackout"));
+    auto flags = [s](const auto &choices) {
+        int mask = 0;
+        for (auto item : choices)
+            if (obs_data_get_bool(s, item.key)) mask |= item.flag;
+        return mask;
+    };
+    int privacy = value("privacy", 0, 2);
     std::lock_guard lock(f.options_lock);
     f.settings = {value("threshold", 10, 90) / 100.f, value("padding", 5, 80) / 100.f,
                   value("style", 0, 2), value("strength", 8, 64), obs_data_get_bool(s, "strict"),
-                  obs_data_get_bool(s, "scene")};
+                  flags(subjects) | flags(violence),
+                  privacy == 2 ? SV_ALL_TEXT : privacy == 1 ? flags(private_data) : 0,
+                  value("zone_x", 0, 99), value("zone_y", 0, 99),
+                  value("zone_width", 1, 100), value("zone_height", 1, 100),
+                  obs_data_get_bool(s, "pin")};
 }
 
 void toggle(void *ptr, obs_hotkey_id, obs_hotkey_t *, bool pressed)
@@ -441,12 +501,73 @@ obs_properties_t *properties(void *ptr)
     auto threshold = obs_properties_add_int_slider(props, "threshold", tr("Threshold"), 10, 90, 1);
     obs_property_int_set_suffix(threshold, "%");
     obs_property_set_long_description(threshold, tr("ThresholdTip"));
-    auto scene = obs_properties_add_bool(props, "scene", tr("Scene"));
-    obs_property_set_long_description(scene, tr("SceneTip"));
-    auto strict = obs_properties_add_bool(props, "strict", tr("Strict"));
+    auto group = [props](const char *key, const char *title, const auto &choices) {
+        auto section = obs_properties_create();
+        for (auto item : choices) obs_properties_add_bool(section, item.key, tr(item.title));
+        obs_properties_add_group(props, key, tr(title), OBS_GROUP_NORMAL, section);
+        return section;
+    };
+    auto body = group("subjects", "Body", subjects);
+    obs_property_set_long_description(obs_properties_get(body, "scene"), tr("SceneTip"));
+    auto dependencies = [](obs_properties_t *p, obs_property_t *, obs_data_t *s) {
+        bool all = true;
+        for (auto item : subjects) {
+            if (item.flag & SV_EXPOSED) all &= obs_data_get_bool(s, item.key);
+        }
+        if (auto adult = obs_properties_get(p, "scene")) obs_property_set_enabled(adult, all);
+        if (auto gore = obs_properties_get(p, "violence"))
+            obs_property_set_enabled(gore, obs_data_get_bool(s, "blood"));
+        return true;
+    };
+    for (auto item : subjects)
+        if (item.flag & SV_EXPOSED)
+            obs_property_set_modified_callback(obs_properties_get(body, item.key), dependencies);
+    auto strict = obs_properties_add_bool(body, "strict", tr("Strict"));
     obs_property_set_long_description(strict, tr("StrictTip"));
+    auto graphic = group("injuries", "Graphic", violence);
+    obs_property_set_long_description(obs_properties_get(graphic, "violence"), tr("ViolenceTip"));
+    obs_property_set_modified_callback(obs_properties_get(graphic, "blood"), dependencies);
+    auto privacy = obs_properties_add_list(props, "privacy", tr("Privacy"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+    obs_property_list_add_int(privacy, tr("Off"), 0);
+    obs_property_list_add_int(privacy, tr("Selected"), 1);
+    obs_property_list_add_int(privacy, tr("All"), 2);
+    group("fields", "Fields", private_data);
+    obs_property_set_modified_callback(privacy, [](obs_properties_t *p, obs_property_t *, obs_data_t *s) {
+        obs_property_set_visible(obs_properties_get(p, "fields"), obs_data_get_int(s, "privacy") == 1);
+        return true;
+    });
+    auto pin = obs_properties_create();
+    auto slider = [pin](const char *key, const char *title, int min) {
+        auto prop = obs_properties_add_int_slider(pin, key, tr(title), min, 99 + min, 1);
+        obs_property_int_set_suffix(prop, "%");
+    };
+    slider("zone_x", "Left", 0);
+    slider("zone_y", "Top", 0);
+    slider("zone_width", "Width", 1);
+    slider("zone_height", "Height", 1);
+    obs_properties_add_group(props, "pin", tr("Zone"), OBS_GROUP_CHECKABLE, pin);
     obs_properties_add_text(props, "notice", tr("Notice"), OBS_TEXT_INFO);
     return props;
+}
+void add_scene_command()
+{
+    // The frontend is absent in standalone libobs hosts.
+    auto frontend = GetModuleHandleW(L"obs-frontend-api.dll");
+    if (!frontend) return;
+    using Menu = void (*)(const char *, void (*)(void *), void *);
+    using Current = obs_source_t *(*)();
+    using Open = void (*)(obs_source_t *);
+    auto menu = reinterpret_cast<Menu>(GetProcAddress(frontend, "obs_frontend_add_tools_menu_item"));
+    static auto current = reinterpret_cast<Current>(GetProcAddress(frontend, "obs_frontend_get_current_scene"));
+    static auto open_filters = reinterpret_cast<Open>(GetProcAddress(frontend, "obs_frontend_open_source_filters"));
+    if (!menu || !current || !open_filters) return;
+    menu(tr("Protect"), [](void *) {
+        auto scene = current();
+        if (!scene) return;
+        if (protect_scene(scene)) open_filters(scene);
+        else blog(LOG_ERROR, "[StreamVeil] Unable to attach the scene filter");
+        obs_source_release(scene);
+    }, nullptr);
 }
 } // namespace
 
@@ -477,6 +598,7 @@ bool obs_module_load()
             blackout(obs_source_get_base_width(target), obs_source_get_base_height(target));
     };
     obs_register_source(&info);
+    add_scene_command();
     return true;
 }
 

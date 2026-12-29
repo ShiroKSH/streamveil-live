@@ -19,7 +19,9 @@ export function mount(tab) {
   let epoch = 0, frames = 0, started = 0;
   let config = controls(el("settings"), next => {
     const changesAnalysis = config.threshold !== next.threshold ||
-      config.strict !== next.strict || config.padding !== next.padding || config.scene !== next.scene;
+      config.strict !== next.strict || config.padding !== next.padding ||
+      config.categories !== next.categories || config.privacy !== next.privacy ||
+      String(config.zone) !== String(next.zone);
     config = next;
     if (changesAnalysis) refresh();
     else {
@@ -114,15 +116,15 @@ export function mount(tab) {
       pump();
       return;
     }
-    const {bitmap, masks, epoch: generation, ms} = result;
+    const {bitmap, masks, locks, epoch: generation, ms} = result;
     clearTimeout(watchdog);
     try {
       if (signal.aborted || generation !== epoch || hidden) return;
-      gpu.draw(bitmap, masks, config);
+      gpu.draw(bitmap, masks, config, locks);
       cover("live");
       const size = bitmap.width + " × " + bitmap.height;
       if (el("size").textContent !== size) el("size").textContent = size;
-      el("count").textContent = masks.length / 4;
+      el("count").textContent = (masks.length + locks.length) / 4 + Number(Boolean(config.zone));
       el("duration").textContent = Math.round(ms) + " мс";
       const now = performance.now();
       if (!started) started = now;
@@ -139,7 +141,9 @@ export function mount(tab) {
         el("state").textContent = "Нет новых кадров";
         started = frames = 0;
       }, 2000);
-      if (el("state").textContent !== labels.live) el("state").textContent = labels.live;
+      const title = config.enabled ? labels.live : "Все категории выключены";
+      if (el("state").textContent !== title) el("state").textContent = title;
+      document.body.classList.toggle("unfiltered", !config.enabled);
     } catch {
       fail("Видеокарта не смогла вывести кадр. Проверьте WebGL 2.");
     } finally {
@@ -175,7 +179,7 @@ export function mount(tab) {
   window.addEventListener("keydown", event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     if (event.code === "Space") {
-      if (event.target instanceof Element && event.target.closest("button, input[type=checkbox], input[type=radio]")) return;
+      if (event.target instanceof Element && event.target.closest("button, input[type=checkbox], input[type=radio], summary, select")) return;
       event.preventDefault();
       toggle();
     }

@@ -49,6 +49,20 @@ void sv_prepare(Veil *v, View view, int elapsed_ms)
 
 static int covered(int id) { return id == 3 || id == 8 || id == 10 || id == 12; }
 
+void sv_select(Veil *v, int enabled)
+{
+    if (v->blocked != ~enabled) sv_reset(v);
+    v->blocked = ~enabled;
+}
+
+static int category(int id)
+{
+    const int flags[] = {0, 0, SV_CHEST, SV_CHEST | SV_CLOTHING, SV_TORSO, 0,
+                         SV_NIPPLES, SV_MALE, SV_MALE | SV_CLOTHING, SV_FEMALE,
+                         SV_FEMALE | SV_CLOTHING, SV_REAR, SV_REAR | SV_CLOTHING};
+    return flags[id];
+}
+
 // Keep a bounded, score-ordered shortlist. The model emits 5,040 anchors.
 static int shortlist(Veil *v, Detection *top, float threshold, int strict)
 {
@@ -59,8 +73,9 @@ static int shortlist(Veil *v, Detection *top, float threshold, int strict)
         const float *p = v->predictions + a;
         int label = -1;
         float score = 0;
-        for (int j = 0; j < (strict ? 10 : 7); j++) {
+        for (int j = 0; j < 10; j++) {
             int k = labels[j];
+            if ((v->blocked & category(k)) || (!strict && (k == 8 || k == 12))) continue;
             float s = p[(4 + k) * SV_ANCHORS];
             float required = covered(k) ? high(threshold, strict ? .55f : .65f) : threshold;
             if (v->track_count && (k == 2 || k == 6 || k == 9)) required *= .5f;
@@ -335,12 +350,21 @@ void sv_scene_input(Veil *v)
     resize_patch(v, whole(v->scene_view), SV_SIDE, 1);
 }
 
+// The scene model cannot identify which body part or type of injury it saw.
+// Never let an unlocalized prediction override a disabled category.
+int sv_scene_enabled(const Veil *v)
+{
+    return !(v->blocked & (SV_ADULT | SV_EXPOSED)) ||
+           !(v->blocked & (SV_VIOLENCE | SV_BLOOD));
+}
+
 int sv_scene_check(Veil *v)
 {
     // SwiftFormer output order is graphic violence, sexual content, safe.
     if (!probabilities(v->logits)) return cover_scene(v);
-    v->graphic = v->logits[0] >= .92f;
-    if (!v->graphic && v->logits[1] < .90f) return SV_CLEAR;
+    v->graphic = !(v->blocked & (SV_VIOLENCE | SV_BLOOD)) && v->logits[0] >= .92f;
+    if (!v->graphic && ((v->blocked & (SV_ADULT | SV_EXPOSED)) || v->logits[1] < .90f))
+        return SV_CLEAR;
     resize_patch(v, whole(v->scene_view), SV_SIDE, 0);
     return SV_CONTEXT;
 }
@@ -488,6 +512,23 @@ static int scene_changed(Veil *v)
         }
     }
     return diff > 24 * 40 * 17;
+}
+
+void sv_blood_crop(Veil *v, int i)
+{
+    v->stain_context = context(v, v->stains[i]);
+    resize_patch(v, v->stain_context, SV_SIDE, 0);
+}
+
+int sv_blood_finish(Veil *v, int masks, int i)
+{
+    if (v->blocked & SV_BLOOD) return masks;
+    Crop c = v->stain_context;
+    classify(v, &c);
+    if (is_animal(c, .6f) || c.possible_pet) return masks;
+    if (masks >= SV_MAX_BOXES) return cover_scene(v);
+    v->masks[masks++] = normalized(v->stains[i], v->view, .08f);
+    return masks;
 }
 
 int sv_finish(Veil *v, float padding, int elapsed_ms, int strict)

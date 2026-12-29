@@ -15,16 +15,18 @@ const wasm = join(runtime, "veil.wasm");
 execFileSync(process.env.ZIG ?? "zig", [
   "cc", "-target", "wasm32-freestanding", "-O3", "-nostdlib", "-mbulk-memory", "-fvisibility=hidden",
   "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,--export-memory", "-Wl,--strip-all",
-  "core/veil.c", "core/mirror.c", "core/web.c", "-o", wasm
+  "core/veil.c", "core/mirror.c", "core/blood.c", "core/exposure.c",
+  "core/privacy.c", "core/sensitive.c", "core/web.c", "-o", wasm
 ], {stdio: "inherit", cwd: root});
 const module = new WebAssembly.Module(readFileSync(wasm));
 if (WebAssembly.Module.imports(module).length) throw new Error("Unexpected native import");
-for (const name of ["big.onnx", "mobile.onnx", "rating.onnx", "scene.onnx"])
+for (const name of ["big.onnx", "mobile.onnx", "rating.onnx", "scene.onnx",
+                    "hot.onnx", "blood.onnx", "text.onnx", "read.onnx"])
   copyFileSync(join(deps, name), join(runtime, name));
 for (const name of ["ort.webgpu.bundle.min.mjs", "ort-wasm-simd-threaded.asyncify.wasm"])
   copyFileSync(join(root, "node_modules/onnxruntime-web/dist", name), join(runtime, name));
 for (const name of ["LICENSE", "NOTICE.md"]) copyFileSync(join(root, name), join(licenses, name));
-for (const name of ["Apache-2.0.txt", "DeepGHS-MIT.txt", "Scene-MIT.txt"])
+for (const name of ["Apache-2.0.txt", "DeepGHS-MIT.txt", "Scene-MIT.txt", "TorchVision-BSD.txt"])
   copyFileSync(join(root, "licenses", name), join(licenses, name));
 copyFileSync(join(deps, "ortweb.txt"), join(licenses, "ONNX-MIT.txt"));
 copyFileSync(join(deps, "web-notices.txt"), join(licenses, "ONNX-ThirdPartyNotices.txt"));

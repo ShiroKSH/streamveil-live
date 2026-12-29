@@ -9,6 +9,18 @@ enum {
     SV_ANCHORS = 5040, SV_PLANES = 19,
     SV_SIDE = 224, SV_CLASSES = 1000, SV_RATING_SIDE = 384,
     SV_MAX_BOXES = 24, SV_MAX_CROPS = 4,
+    SV_HOT_SIDE = 640, SV_HOT_N = SV_HOT_SIDE * SV_HOT_SIDE,
+    SV_HOT_PLANES = 20, SV_HOT_ANCHORS = 8400,
+    SV_BLOOD_W = 320, SV_BLOOD_H = 192, SV_HEAT = 40 * 24,
+};
+
+enum {
+    SV_CHEST = 1, SV_NIPPLES = 2, SV_FEMALE = 4, SV_MALE = 8, SV_REAR = 16,
+    SV_CLOTHING = 32, SV_TORSO = 64, SV_BLOOD = 128, SV_VIOLENCE = 256,
+    SV_ADULT = 512, SV_SECOND = 1024,
+    SV_EXPOSED = SV_CHEST | SV_NIPPLES | SV_FEMALE | SV_MALE | SV_REAR,
+    SV_BODY = SV_EXPOSED | SV_TORSO | SV_CLOTHING,
+    SV_DEFAULT = SV_EXPOSED | SV_CLOTHING | SV_BLOOD | SV_VIOLENCE | SV_ADULT | SV_SECOND
 };
 
 typedef struct { float left, top, right, bottom; } Rect;
@@ -31,6 +43,8 @@ typedef struct {
     unsigned char rgba[SV_PIXELS * 4];
     float image[SV_PIXELS * 3];
     float predictions[SV_PLANES * SV_ANCHORS];
+    float second[3 * SV_HOT_N];
+    float auxiliary[SV_HOT_PLANES * SV_HOT_ANCHORS];
     float patch[3 * SV_RATING_SIDE * SV_RATING_SIDE];
     float logits[SV_CLASSES];
     Detection found[SV_MAX_BOXES];
@@ -41,15 +55,25 @@ typedef struct {
     Evidence recent[SV_MAX_BOXES];
     int recent_count;
     Rect masks[SV_MAX_BOXES];
+    Rect stains[SV_MAX_CROPS];
+    Crop stain_context;
     unsigned char previous[40 * 24];
     View scene_view;
-    int graphic;
+    int graphic, blocked;
 } Veil;
 
 // Both frontends must pass an RGBA frame scaled into the centered view.
 View sv_view(int width, int height);
 int sv_preview_matches(const Veil *v, View source, View preview);
 void sv_prepare(Veil *v, View view, int elapsed_ms);
+void sv_select(Veil *v, int enabled);
+int sv_scene_enabled(const Veil *v);
+void sv_second_input(Veil *v);
+void sv_fuse(Veil *v, float threshold);
+void sv_blood_input(Veil *v);
+int sv_blood_detect(Veil *v);
+void sv_blood_crop(Veil *v, int i);
+int sv_blood_finish(Veil *v, int masks, int i);
 int sv_decode(Veil *v, float threshold, int strict);
 void sv_crop(Veil *v, int index);
 void sv_classify(Veil *v, int index);

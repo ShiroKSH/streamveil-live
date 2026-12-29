@@ -1,4 +1,5 @@
 #include <obs.h>
+#include "../obs/scene.hpp"
 #include <graphics/vec4.h>
 #include <atomic>
 #include <chrono>
@@ -33,8 +34,10 @@ static void collect(void *, video_data *frame)
         memcpy(last.data() + W * 4 * y, frame->data[0] + y * frame->linesize[0], W * 4);
     for (size_t i = 0; i < last.size(); i += 4) std::swap(last[i], last[i+2]);
     int peak = 0;
-    for (size_t i = 0; i < last.size(); i += 512) peak = std::max(peak, int(last[i]));
-    if (peak > 80) {
+    // All-text mode can remove every bright glyph from a dark interface.
+    for (size_t i = 0; i < last.size(); i += 512)
+        for (size_t c = 0; c < 3; c++) peak = std::max(peak, int(last[i+c]));
+    if (peak > 22) {
         if (alternate) {
             unsigned dark = 0, plain = 0;
             for (auto k : covered) {
@@ -109,7 +112,7 @@ static void register_pattern()
 int main(int argc, char **argv)
 {
     if (argc < 3) {
-        puts("obs_test DIRECTORY OUTPUT_DIRECTORY [FRAME_1280x720.rgba [--alternate] | --broken]");
+        puts("obs_test DIRECTORY OUTPUT_DIRECTORY [FRAME_1280x720.rgba [--alternate|--switches] | --broken]");
         return 2;
     }
     bool broken = argc > 3 && std::string(argv[3]) == "--broken";
@@ -146,14 +149,20 @@ int main(int argc, char **argv)
     auto data = (root / "data").generic_string();
     if (obs_open_module(&module, bin.c_str(), data.c_str()) != MODULE_SUCCESS || !obs_init_module(module)) return 5;
     register_pattern();
-    auto source = obs_source_create("streamveil_test_pattern", "Pattern", nullptr, nullptr);
-    auto filter = obs_source_create("streamveil", "Test", nullptr, nullptr);
-    if (!source || !filter) return 6;
-    obs_source_filter_add(source, filter);
+    auto pattern = obs_source_create("streamveil_test_pattern", "Pattern", nullptr, nullptr);
+    auto scene = obs_scene_create_private("StreamVeil test");
+    auto source = obs_scene_get_source(scene);
+    if (!pattern || !source || !streamveil::protect_scene(source) || !streamveil::protect_scene(source)) return 6;
+    auto item = obs_scene_add(scene, pattern);
+    if (!item || obs_source_filter_count(source) != 1) return 6;
+    auto filter = obs_source_get_filter_by_name(source, "StreamVeil");
+    if (!filter) return 6;
     obs_add_raw_video_callback(nullptr, collect, nullptr);
     obs_set_output_source(0, source);
     bool ok = wait_for(broken ? 180 : 30, !broken);
     auto props = obs_source_properties(filter);
+    for (auto key : {"blood", "violence", "scene", "ip", "password", "privacy", "pin", "male", "female"})
+        if (!obs_properties_get(props, key)) return 7;
     std::string state = obs_property_description(obs_properties_get(props, "state"));
     printf("State %s\n", state.c_str());
     if (broken) ok &= state == obs_module_get_locale_text(module, "Error");
@@ -163,15 +172,46 @@ int main(int argc, char **argv)
     if (!broken) {
         output(dest / "blur.rgba");
         if (!sample) {
+            {
+                std::lock_guard lock(guard);
+                printf("RGB %u %u %u\n", last[0], last[1], last[2]);
+                ok &= abs(int(last[0]) - 170) < 4 && abs(int(last[1]) - 55) < 4 && abs(int(last[2]) - 110) < 4;
+            }
+            obs_data_set_int(settings, "privacy", 0);
+            obs_data_set_bool(settings, "pin", true);
+            obs_source_update(filter, settings);
+            ok &= wait_for(30, true);
+            {
+                std::lock_guard lock(guard);
+                ok &= last[0] < 20 && last[1] < 20 && last[2] < 20 && last[3] == 255;
+                ok &= last[(W / 2) * 4] > 160;
+            }
+            obs_data_set_bool(settings, "pin", false);
+            obs_source_update(filter, settings);
+            ok &= wait_for(30, true);
             std::lock_guard lock(guard);
-            printf("RGB %u %u %u\n", last[0], last[1], last[2]);
-            ok &= abs(int(last[0]) - 170) < 4 && abs(int(last[1]) - 55) < 4 && abs(int(last[2]) - 110) < 4;
+            ok &= last[0] > 160;
         } else {
             for (int i = 1; i <= 2; i++) {
                 obs_data_set_int(settings, "style", i);
                 obs_source_update(filter, settings);
                 ok &= wait_for(30, true);
                 output(dest / (i == 1 ? "mosaic.rgba" : "solid.rgba"));
+            }
+            if (argc > 4 && std::string(argv[4]) == "--switches") {
+                for (auto key : {"blood", "ip", "password", "chest", "nipples"}) {
+                    obs_data_set_bool(settings, key, false);
+                    obs_source_update(filter, settings);
+                    ok &= wait_for(30, true);
+                    output(dest / (std::string("no-") + key + ".rgba"));
+                    obs_data_set_bool(settings, key, true);
+                }
+                for (int mode : {2, 0, 1}) {
+                    obs_data_set_int(settings, "privacy", mode);
+                    obs_source_update(filter, settings);
+                    ok &= wait_for(30, true);
+                    output(dest / ("privacy-" + std::to_string(mode) + ".rgba"));
+                }
             }
             if (argc > 4 && std::string(argv[4]) == "--alternate") {
                 {
@@ -206,9 +246,11 @@ int main(int argc, char **argv)
     obs_remove_raw_video_callback(collect, nullptr);
     obs_set_output_source(0, nullptr);
     obs_source_filter_remove(source, filter);
+    obs_sceneitem_remove(item);
     obs_data_release(settings);
     obs_source_release(filter);
-    obs_source_release(source);
+    obs_scene_release(scene);
+    obs_source_release(pattern);
     obs_wait_for_destroy_queue();
     obs_shutdown();
     puts(ok ? "OBS pipeline passed" : "OBS pipeline failed");

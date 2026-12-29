@@ -43,7 +43,7 @@ if __name__ == "__main__":
         raise ValueError("Versions differ")
     base = args.out / f"StreamVeil-{version}"
     common = {"licenses/LICENSE", "licenses/NOTICE.md", "licenses/Apache-2.0.txt",
-              "licenses/DeepGHS-MIT.txt", "licenses/Scene-MIT.txt"}
+              "licenses/DeepGHS-MIT.txt", "licenses/Scene-MIT.txt", "licenses/TorchVision-BSD.txt"}
     obs = common | {"data/" + name for name in MODELS} | {
         "bin/64bit/streamveil.dll", "data/veil.effect", "data/locale/ru-RU.ini", "data/locale/en-US.ini",
         "data/runtime/DirectML.dll", "data/runtime/onnxruntime.dll", "data/runtime/onnxruntime_providers_shared.dll",

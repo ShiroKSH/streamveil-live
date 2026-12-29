@@ -13,7 +13,7 @@ using namespace streamveil;
 int wmain(int argc, wchar_t **argv)
 {
     if (argc < 4) {
-        fputs("probe DATA WIDTH HEIGHT [threshold] [strict] [interval-ms] [scene]\n", stderr);
+        fputs("probe DATA WIDTH HEIGHT [threshold] [strict] [interval-ms] [scene] [categories]\n", stderr);
         return 2;
     }
     try {
@@ -23,7 +23,8 @@ int wmain(int argc, wchar_t **argv)
         if (argc > 4) opts.threshold = float(_wtof(argv[4]));
         if (argc > 5) opts.strict = _wtoi(argv[5]) != 0;
         const int interval = argc > 6 ? _wtoi(argv[6]) : 250;
-        if (argc > 7) opts.scene = _wtoi(argv[7]) != 0;
+        if (argc > 7 && !_wtoi(argv[7])) opts.categories &= ~(SV_ADULT | SV_VIOLENCE);
+        if (argc > 8) opts.categories = _wtoi(argv[8]);
         _setmode(_fileno(stdin), _O_BINARY);
         Inference detector(argv[1]);
         fprintf(stderr, "DirectML %s\n", detector.adapter().c_str());

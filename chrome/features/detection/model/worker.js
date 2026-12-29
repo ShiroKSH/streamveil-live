@@ -3,8 +3,11 @@ import * as ort from "../../../runtime/ort.webgpu.bundle.min.mjs";
 const url = name => new URL("../../../runtime/" + name, import.meta.url);
 const preview = new OffscreenCanvas(640, 384);
 const ctx = preview.getContext("2d", {alpha: false, willReadFrequently: true});
+const page = new OffscreenCanvas(1280, 736);
+const textContext = page.getContext("2d", {alpha: false, willReadFrequently: true});
 const failed = message => self.postMessage({error: message});
 let state, detector, guard, rating, scene, image, patch, illustration, lastTime = 0, lastEpoch = -1;
+let second, blood, text, read, square, small, documentImage, words;
 
 async function session(name, extra = {}) {
   const config = {
@@ -33,15 +36,31 @@ async function start() {
   });
   rating = await session("rating.onnx", {freeDimensionOverrides: {batch: 1, height: 384, width: 384}});
   scene = await session("scene.onnx", {freeDimensionOverrides: {batch_size: 1}});
-  const tensor = (offset, h, w) => new ort.Tensor("float32",
-    new Float32Array(state.memory.buffer, offset, h * w * 3), [1, 3, h, w]);
+  second = await session("hot.onnx");
+  blood = await session("blood.onnx");
+  text = await session("text.onnx", {freeDimensionOverrides: {
+    "DynamicDimension.0": 1, "DynamicDimension.1": 736, "DynamicDimension.2": 1280
+  }});
+  read = await session("read.onnx", {freeDimensionOverrides: {
+    "DynamicDimension.0": 8, "DynamicDimension.1": 320
+  }});
+  const tensor = (offset, h, w, batch = 1) => new ort.Tensor("float32",
+    new Float32Array(state.memory.buffer, offset, h * w * 3 * batch), [batch, 3, h, w]);
   image = tensor(state.image(), 384, 640);
   patch = tensor(state.patch(), 224, 224);
   illustration = tensor(state.patch(), 384, 384);
+  square = tensor(state.second(), 640, 640);
+  small = tensor(state.patch(), 192, 320);
+  documentImage = tensor(state.text_image(), 736, 1280);
+  words = tensor(state.words(), 48, 320, 8);
   await infer(detector, "images", "output0", image, state.predictions(), 19 * 5040);
   await infer(guard, "pixel_values", "logits", patch, state.logits(), 1000);
   await infer(rating, "input", "output", illustration, state.logits(), 3);
   await infer(scene, "image", "probabilities", patch, state.logits(), 3);
+  await infer(second, "images", "output0", square, state.auxiliary(), 20 * 8400);
+  await infer(blood, "frame", "blood", small, state.logits(), 961);
+  await infer(text, "x", "fetch_name_0", documentImage, state.scores(), 1280 * 736);
+  await infer(read, "x", "fetch_name_0", words, state.values(), 8 * 40 * 852);
   const device = await ort.env.webgpu.device;
   if (!device || device.adapterInfo?.isFallbackAdapter)
     throw new Error("Missing hardware WebGPU device");
@@ -78,19 +97,13 @@ async function checkScene() {
   return decision;
 }
 
-async function analyze({bitmap, config, epoch, sampleTime}) {
-  const start = performance.now();
-  const view = state.view(bitmap.width, bitmap.height);
-  const [x, y, w, h] = new Int32Array(state.memory.buffer, view, 4);
-  ctx.fillStyle = "#727272";
-  ctx.fillRect(0, 0, 640, 384);
-  ctx.drawImage(bitmap, x, y, w, h);
-  const rgba = ctx.getImageData(0, 0, 640, 384).data;
-  new Uint8Array(state.memory.buffer, state.pixels(), rgba.length).set(rgba);
-  if (epoch !== lastEpoch) state.reset_tracks();
-  const elapsed = Math.round(sampleTime - lastTime);
-  state.prepare(elapsed);
+async function checkBody(config, elapsed) {
   await infer(detector, "images", "output0", image, state.predictions(), 19 * 5040);
+  if (state.second_enabled()) {
+    state.second_input();
+    await infer(second, "images", "output0", square, state.auxiliary(), 20 * 8400);
+    state.fuse(config.threshold / 100);
+  }
   const count = state.decode(config.threshold / 100, Number(config.strict));
   for (let i = 0; i < count; i++) {
     state.crop(i);
@@ -101,12 +114,66 @@ async function analyze({bitmap, config, epoch, sampleTime}) {
       state.rate(i);
     }
   }
-  let n = state.finish(config.padding / 100, elapsed, Number(config.strict));
-  if (!n && config.scene) n = await checkScene();
+  return state.finish(config.padding / 100, elapsed, Number(config.strict));
+}
+
+async function checkBlood(n) {
+  state.blood_input();
+  await infer(blood, "frame", "blood", small, state.logits(), 961);
+  const stains = state.blood_detect();
+  for (let i = 0; i < stains; i++) {
+    state.blood_crop(i);
+    await infer(guard, "pixel_values", "logits", patch, state.logits(), 1000);
+    n = state.blood_finish(n, i);
+  }
+  return n;
+}
+
+async function redact(bitmap, mode) {
+  if (!mode) {
+    state.private_reset();
+    textContext.clearRect(0, 0, page.width, page.height);
+    return new Float32Array(0);
+  }
+  textContext.drawImage(bitmap, 0, 0, page.width, page.height);
+  const rgba = textContext.getImageData(0, 0, page.width, page.height).data;
+  new Uint8Array(state.memory.buffer, state.page(), rgba.length).set(rgba);
+  state.private_input();
+  await infer(text, "x", "fetch_name_0", documentImage, state.scores(), page.width * page.height);
+  state.lines(mode);
+  while (state.batch()) {
+    await infer(read, "x", "fetch_name_0", words, state.values(), 8 * 40 * 852);
+    state.recognize();
+  }
+  const n = state.redact();
+  return new Float32Array(state.memory.buffer, state.locks(), n * 4).slice();
+}
+
+async function analyze({bitmap, config, epoch, sampleTime}) {
+  const start = performance.now();
+  if (epoch !== lastEpoch) state.reset_tracks();
+  state.select_categories(config.categories);
+  let n = 0;
+  if (state.body_enabled() || state.blood_enabled()) {
+    const view = state.view(bitmap.width, bitmap.height);
+    const [x, y, w, h] = new Int32Array(state.memory.buffer, view, 4);
+    ctx.fillStyle = "#727272";
+    ctx.fillRect(0, 0, 640, 384);
+    ctx.drawImage(bitmap, x, y, w, h);
+    const rgba = ctx.getImageData(0, 0, 640, 384).data;
+    new Uint8Array(state.memory.buffer, state.pixels(), rgba.length).set(rgba);
+    const elapsed = Math.round(sampleTime - lastTime);
+    state.prepare(elapsed);
+    if (state.body_enabled()) n = await checkBody(config, elapsed);
+    if (state.blood_enabled()) n = await checkBlood(n);
+    if (!n && state.scene_enabled()) n = await checkScene();
+  }
+  const locks = await redact(bitmap, config.privacy);
   lastTime = sampleTime;
   lastEpoch = epoch;
   const masks = new Float32Array(state.memory.buffer, state.masks(), n * 4).slice();
-  self.postMessage({bitmap, masks, epoch, sampleTime, ms: performance.now() - start}, [bitmap, masks.buffer]);
+  self.postMessage({bitmap, masks, locks, epoch, sampleTime, ms: performance.now() - start},
+    [bitmap, masks.buffer, locks.buffer]);
 }
 
 self.onmessage = event => analyze(event.data).catch(error => {
