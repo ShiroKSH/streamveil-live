@@ -9,6 +9,7 @@ __pycache__/
 *.log
 *.zip
 *.onnx
+!/models/blood.onnx
 *.wasm
 *.npy
 *.npz
