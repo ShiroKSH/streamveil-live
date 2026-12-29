@@ -49,6 +49,19 @@ try {
 ```powershell
 python tests/privacy.py
 python tests/privacy.py --small
+python tests/screencheck.py --holdout
+python tests/screencheck.py --holdout --overlays
+python tests/screencheck.py --repetitions
+python tests/phones.py --holdout
+python tests/qrcodes.py
+```
+
+Для QR-кодов и тестовой карточки дополнительно нужен OpenCV из [списка зависимостей](../training/vision-requirements.txt). В `phones.py` включена только проверка телефонных номеров. Флаг `--holdout` выбирает вторую группу из шести шрифтов. Геометрия известна заранее. Тест сравнивает маску с пикселями каждого значения.
+
+Чтобы проверить семь переключателей и QR-коды на выходе OBS, выполните `python tests/card.py --output build/card`. В приведённой выше команде запуска `obs_test.exe` задайте выходную папку `"$root/build/card-output"` и добавьте аргументы `"$root/build/card.rgba" --switches`. После возврата в корень проекта выполните следующую команду.
+
+```powershell
+python tests/card.py --capture build/card-output/blur.rgba --switches build/card-output
 ```
 
 ## Chrome
@@ -74,10 +87,21 @@ python tests/evaluate.py --pigbench corpus/pig.zip
 
 Скрипт передаёт уменьшенные кадры в `probe.exe` и сохраняет в памяти только время обработки и счётчики. Для нового клипа можно задать `--threshold 0.28`, `--strict` и `--no-scene`. Для изображений PigBench история между примерами очищается.
 
+## Сравнить модели
+
+После [подготовки данных](../training/README.md) запустите проверки с теми же файлами для обеих сборок. Пути к другой версии задают `--probe` и `--data`. В каждом запуске проверяется только визуальный фильтр. Маска 128 выбирает кровь, 1087 включает зоны тела и второй детектор. Без аргумента `--categories` используется стандартный набор.
+
+```powershell
+$cache = "corpus/experiments"
+python tests/benchmark.py corpus $cache blood scope scope-player one-panel two-panels --categories 128
+python tests/benchmark.py corpus $cache works insets --categories 1087
+python tests/benchmark.py corpus $cache fauna neutral pigs pets art-control animal clothes other
+```
+
 ## Упаковка
 
 ```powershell
 python tools/package.py
 ```
 
-Упаковка проверяет список файлов, совпадение исходников Chrome с собранной папкой, хеши моделей и целостность ZIP. В `dist` появятся оба архива и `SHA256SUMS.txt`. Сверить хеш скачанного файла можно командой `Get-FileHash -Algorithm SHA256 .\StreamVeil-0.2.0-Chrome.zip`.
+Упаковка проверяет список файлов, совпадение исходников Chrome с собранной папкой, хеши моделей и целостность ZIP. В `dist` появятся оба архива и `SHA256SUMS.txt`. Сверить хеш скачанного файла можно командой `Get-FileHash -Algorithm SHA256 .\StreamVeil-0.2.1-Chrome.zip`.

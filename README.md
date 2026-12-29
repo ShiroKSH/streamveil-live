@@ -6,16 +6,24 @@
 
 StreamVeil masks selected body regions, blood and private text in a live video feed. Use it on a whole scene in OBS Studio or in a separate window for a Chrome tab. Detection and rendering run locally on the GPU. The filter does not upload frames or write recognized text to a log.
 
-## Download v0.2.0
+## Download v0.2.1
 
 | Package | Output | GPU backend |
 | --- | --- | --- |
-| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.0/StreamVeil-0.2.0-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
-| [Chrome extension](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.0/StreamVeil-0.2.0-Chrome.zip) | Processed view of one tab | WebGPU and WebGL 2 |
+| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.1/StreamVeil-0.2.1-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
+| [Chrome extension](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.1/StreamVeil-0.2.1-Chrome.zip) | Processed view of one tab | WebGPU and WebGL 2 |
 
-Both downloads include the models. [Release notes](https://github.com/ShiroKSH/streamveil/releases/tag/v0.2.0) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.0/SHA256SUMS.txt)
+Both downloads include the models. [Release notes](https://github.com/ShiroKSH/streamveil/releases/tag/v0.2.1) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.1/SHA256SUMS.txt)
 
 > Record a short test before going live. OCR can miss small text, a password without a label or a newly revealed key. Keep critical fields off the shared screen or place a fixed solid mask over them.
+
+## Check before going live
+
+Open the [sample card with fictional values](https://raw.githubusercontent.com/ShiroKSH/streamveil/v0.2.1/docs/privacy-test.png) in Chrome or add it as an image in OBS. Turn on the seven privacy categories and QR masking. All seven values and the QR code should disappear. The left column and the recording timecode should stay visible.
+
+| Input | OBS output |
+| --- | --- |
+| [![Sample card with a +7 phone number and a test QR code](docs/privacy-test.png)](docs/privacy-test.png) | [![Filtered OBS frame with covered values](docs/privacy-obs.png)](docs/privacy-obs.png) |
 
 ## OBS Studio
 
@@ -48,6 +56,8 @@ Tab capture starts on demand. Protected video and internal browser pages may be 
 | Зоны тела | Toggle breasts, nipples, female or male genitals, buttocks, male chest and clothing individually. Male chest is off by default. Normal mode requires nearby exposure for clothing. Higher sensitivity can also affect ordinary shirts. |
 | Кровь | Toggle localized blood detection. The optional whole-frame graphic violence check also stops when this is off. |
 | Личные данные | Select passwords and codes, stream keys and tokens, IP addresses, email, phones, long and card numbers, or labeled identity fields. All detected text and off are separate modes. |
+| Номера телефонов | Covers patterns such as Russian +7 and 8 prefixes, local numbers and international numbers starting with a plus. Spaces, parentheses and hyphens are supported. Short numbers can be ambiguous. |
+| QR-коды | Works independently of text recognition without decoding the contents. Donation codes are hidden by default. To show one, disable QR masking or add it above a filtered source. |
 | Постоянная область | Select a rectangle on the preview or enter percentages. OBS offers the same option through the fixed region controls. It stays opaque even with OCR off. |
 | Способ скрытия | Select blur, mosaic or solid fill. Private data always receives a solid mask. |
 
@@ -57,9 +67,11 @@ Defaults are 28% detection threshold, 30% padding and 20 px effect radius. Lower
 
 ## What was measured
 
-On an RTX 4080 SUPER, visual checks produced no masks on 250 PigBench test frames, 3,669 Oxford-IIIT Pet photos or the 1,678-frame piglet segment in the reference clip. The main illustration in the reference clip was masked in 599 of 599 frames. These are sample counts. They say nothing about full coverage of adult material.
+The phone filter covered 930 of 936 Russian-format examples on six held-out fonts, up from 854. It also covered 1,004 of 1,008 international examples. These were synthetic values. Partial input and small text can remain visible.
 
-The blood network detected 611 of 712 positive test images and flagged 3 of 464 negatives. The complete filter adds spatial processing and an animal check. The [evaluation notes](docs/quality.md) distinguish those results, describe the OCR tests and list known misses.
+Visual checks triggered on 12 of 3,195 animal photos, down from 22. In the [reference video](https://www.youtube.com/watch?v=fNE3nzAggZI), the visual filters left all 1,678 piglet frames clear and masked the main illustration in all 599 frames.
+
+The blood filter triggered on 573 of 712 positive BloodshotNet frames and 4 of 464 negatives. Small windows remain challenging. The [evaluation notes](docs/quality.md) report misses and false alarms alongside v0.2.0 results.
 
 StreamVeil cannot guarantee compliance with [Twitch Community Guidelines](https://safety.twitch.tv/s/article/Community-Guidelines?language=en_US). It does not interpret speech, age or the context of a broadcast. Buffering adds video latency and busy GPUs may skip incoming frames. An active filter blocks output on processing failure. If OBS cannot load the plugin or the filter is disabled, that source is unprotected.
 
