@@ -31,6 +31,7 @@ typedef struct {
 } Privacy;
 
 void sv_private_reset(Privacy *p);
+int sv_private_match(const Privacy *p, int mode);
 void sv_private_input(Privacy *p);
 void sv_lines(Privacy *p, int mode);
 int sv_batch(Privacy *p);

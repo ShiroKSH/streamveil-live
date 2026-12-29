@@ -7,9 +7,10 @@ import time
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
-from tools.fetch import fetch, verified, ROOT
+from tools.fetch import fetch, verified, ROOT, MODELS
 
 FILES = {
+    "read.onnx": MODELS["read.onnx"],
     "initial.pth": (
         "https://download.pytorch.org/models/mobilenet_v3_small-047dcff4.pth",
         "047dcff4addef86ea5bc2eff13c9614dc11f47ab1160d0a71a25e7db994f4e1f",

@@ -236,6 +236,7 @@ void Inference::redact(Privacy &p, int mode)
         if (p.mode) sv_private_reset(&p);
         return;
     }
+    if (sv_private_match(&p, mode) >= 0) return;
     sv_private_input(&p);
     {
         std::lock_guard lock(impl->inference_lock);

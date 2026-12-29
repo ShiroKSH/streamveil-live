@@ -1,5 +1,8 @@
 #include "privacy.h"
 #include "alphabet.h"
+#ifndef __wasm__
+#include <string.h>
+#endif
 
 static int min_i(int a, int b) { return a < b ? a : b; }
 static int max_i(int a, int b) { return a > b ? a : b; }
@@ -18,6 +21,23 @@ void sv_lock(Locks *locks, Rect r)
         return;
     }
     locks->boxes[locks->count++] = (Rect){unit(r.left), unit(r.top), unit(r.right), unit(r.bottom)};
+}
+
+// A changed pixel anywhere can introduce a new line. Never sample or hash this comparison.
+int sv_private_match(const Privacy *p, int mode)
+{
+    if (!mode || mode != p->mode || !p->cached_count) return -1;
+#ifdef __wasm__
+    for (int i = 0; i < SV_DOC_N * 4; i += 8) {
+        unsigned long long a, b;
+        __builtin_memcpy(&a, p->rgba + i, 8);
+        __builtin_memcpy(&b, p->previous + i, 8);
+        if (a != b) return -1;
+    }
+#else
+    if (memcmp(p->rgba, p->previous, sizeof(p->rgba))) return -1;
+#endif
+    return p->locks.count;
 }
 
 void sv_private_input(Privacy *p)
@@ -141,6 +161,50 @@ int sv_batch(Privacy *p)
     return p->size;
 }
 
+// CTC can collapse a row of identical digits. In that case check the number of
+// strokes at several contrasts. Do not apply a numeric rule to ordinary prose.
+static int repeated_number(const Privacy *p, View c, const char *text, int length)
+{
+    if (!(p->mode & SV_NUMBERS) || c.w < c.h * 4) return 0;
+    int digits = 0;
+    char first = 0;
+    for (int i = 0; i < length; i++) {
+        char ch = text[i];
+        if (ch == ' ') continue;
+        if (ch < '0' || ch > '9' || (first && ch != first)) return 0;
+        first = ch;
+        digits++;
+    }
+    if (digits < 3 || digits > 8) return 0;
+    unsigned char contrast[SV_DOC_W];
+    int peak = 0;
+    for (int x = 0; x < c.w; x++) {
+        int lo = 255, hi = 0;
+        for (int y = c.y; y < c.y + c.h; y++) {
+            const unsigned char *src = p->rgba + 4 * (y * SV_DOC_W + x + c.x);
+            int gray = (src[0] + 2 * src[1] + src[2]) >> 2;
+            lo = min_i(lo, gray);
+            hi = max_i(hi, gray);
+        }
+        contrast[x] = (unsigned char)(hi - lo);
+        peak = max_i(peak, contrast[x]);
+    }
+    if (peak < 35) return 0;
+    int supported = 0;
+    for (int level = 40; level <= 70; level += 15) {
+        int count = 0, last = 0;
+        for (int x = 0; x < c.w; x++) {
+            int active = contrast[x] * 100 > level * peak;
+            if (active && !last) ++count;
+            last = active;
+        }
+        // A low-contrast count agreeing with OCR can double as glyphs split at higher contrasts.
+        if (level == 40 && count == digits) return 0;
+        if (count >= 12 && count * c.h * 3 <= c.w * 10) ++supported;
+    }
+    return supported >= 2;
+}
+
 void sv_recognize(Privacy *p)
 {
     for (int i = 0; i < p->size; i++) {
@@ -153,31 +217,79 @@ void sv_recognize(Privacy *p)
             if (best && best != last) text[length++] = (char)sv_characters[best];
             last = best;
         }
-        p->current[p->batch[i]].flag = sv_sensitive(text, length, p->mode);
+        Line *line = &p->current[p->batch[i]];
+        line->flag = sv_sensitive(text, length, p->mode);
+        if (!line->flag && repeated_number(p, line->crop, text, length)) line->flag = SV_HIDE;
     }
 }
 
-static int nearby(View label, View value)
+// A field can be on the same row or directly below. Choose the closest value,
+// then include its adjacent fragments, without crossing into the next column.
+static void value_group(const Privacy *p, Line title, const int *order, unsigned char *hide)
 {
-    int center = value.y + value.h / 2;
-    int row = center >= label.y && center < label.y + label.h &&
-              value.x >= label.x && value.x < label.x + label.w + label.h * 16;
-    int below = center >= label.y + label.h && center < label.y + label.h * 3 &&
-                value.x >= label.x - label.h * 2 && value.x < label.x + label.w + label.h * 2;
-    return row || below;
+    View label = title.crop;
+    int right = -1, below = -1, gap = 16 * label.h, offset = 3 * label.h;
+    for (int j = 0; j < p->count; j++) {
+        Line part = p->current[j];
+        if (part.group == title.group) continue;
+        View c = part.crop;
+        int center = c.y + c.h / 2, dx = c.x - label.x - label.w;
+        if (center >= label.y && center < label.y + label.h &&
+            c.x > label.x && dx < gap) {
+            gap = dx;
+            right = j;
+        }
+        int dy = center - label.y;
+        if (dy >= label.h && dy < offset && c.x >= label.x - label.h * 2 &&
+            c.x < label.x + label.w + label.h * 2) {
+            offset = dy;
+            below = j;
+        }
+    }
+    int index = right;
+    if (below >= 0 && (right < 0 || (gap > 4 * label.h && offset < 2 * label.h))) index = below;
+    if (index < 0) return;
+    View value = p->current[index].crop;
+    int edge = value.x + value.w;
+    for (int j = 0; j < p->count; j++) {
+        Line part = p->current[order[j]];
+        View c = part.crop;
+        if (c.x > edge + value.h * 2) break;
+        int center = c.y + c.h / 2;
+        if (center >= value.y && center < value.y + value.h && c.x >= value.x) {
+            hide[part.group] = 1;
+            edge = max_i(edge, c.x + c.w);
+        }
+    }
 }
 
 void sv_redact(Privacy *p)
 {
+    unsigned char groups[SV_LINES] = {0};
+    int order[SV_LINES], labels = 0;
     for (int i = 0; i < p->count; i++) {
         Line line = p->current[i];
-        int hide = line.flag != 0;
-        for (int j = 0; !hide && j < p->count; j++) {
-            Line label = p->current[j];
-            if (label.flag && label.group == line.group) hide = 1;
-            if (label.flag > 0 && (label.flag & SV_LABEL) && nearby(label.crop, line.crop)) hide = 1;
+        if (line.flag) groups[line.group] = 1;
+        if (line.flag > 0 && (line.flag & SV_LABEL)) labels++;
+    }
+    if (labels) {
+        // Detector traversal is by the top pixel. A trailing fragment can arrive first.
+        for (int i = 0; i < p->count; i++) {
+            int j = i;
+            while (j > 0 && p->current[order[j-1]].crop.x > p->current[i].crop.x) {
+                order[j] = order[j-1];
+                --j;
+            }
+            order[j] = i;
         }
-        if (hide) {
+        for (int i = 0; i < p->count; i++) {
+            Line line = p->current[i];
+            if (line.flag > 0 && (line.flag & SV_LABEL)) value_group(p, line, order, groups);
+        }
+    }
+    for (int i = 0; i < p->count; i++) {
+        Line line = p->current[i];
+        if (groups[line.group]) {
             View c = line.crop;
             float dx = max_i(3, c.h / 4), dy = max_i(2, c.h / 8);
             sv_lock(&p->locks, (Rect){(c.x - dx) / SV_DOC_W, (c.y - dy) / SV_DOC_H,

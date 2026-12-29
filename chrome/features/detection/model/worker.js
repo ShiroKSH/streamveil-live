@@ -138,6 +138,8 @@ async function redact(bitmap, mode) {
   textContext.drawImage(bitmap, 0, 0, page.width, page.height);
   const rgba = textContext.getImageData(0, 0, page.width, page.height).data;
   new Uint8Array(state.memory.buffer, state.page(), rgba.length).set(rgba);
+  const cached = state.private_match(mode);
+  if (cached >= 0) return new Float32Array(state.memory.buffer, state.locks(), cached * 4).slice();
   state.private_input();
   await infer(text, "x", "fetch_name_0", documentImage, state.scores(), page.width * page.height);
   state.lines(mode);

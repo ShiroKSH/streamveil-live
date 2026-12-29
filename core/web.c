@@ -51,6 +51,7 @@ API float *text_image(void) { return document.image; }
 API float *scores(void) { return document.scores; }
 API float *words(void) { return document.words; }
 API float *values(void) { return document.values; }
+API int private_match(int mode) { return sv_private_match(&document, mode); }
 API void private_input(void) { sv_private_input(&document); }
 API void private_reset(void) { if (document.mode) sv_private_reset(&document); }
 API void lines(int mode) { sv_lines(&document, mode); }

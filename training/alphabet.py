@@ -12,6 +12,8 @@ def symbol(value):
     text = unicodedata.normalize("NFKC", value).lower()
     if text in CYRILLIC:
         text = CYRILLIC[text]
+    if text == "×":
+        text = "x"
     if text in ("•", "●", "✱", "＊"):
         text = "*"
     return ord(text) if len(text) == 1 and 32 <= ord(text) <= 126 else 32

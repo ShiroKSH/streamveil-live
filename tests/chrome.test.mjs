@@ -173,10 +173,17 @@ test("private data stays in memory and switching categories rechecks identical p
     }
     return v.redact();
   }
-  assert.equal(line(127), 1);
-  assert.equal(line(127), 1);
+    assert.equal(v.private_match(127), -1);
+    assert.equal(line(127), 1);
+    assert.equal(v.private_match(127), 1);
+    assert.equal(v.private_match(123), -1);
+    page[page.length - 1] ^= 1;
+    assert.equal(v.private_match(127), -1);
+    assert.equal(line(127), 1);
   assert.equal(line(123), 0);
+    assert.equal(v.private_match(123), 0);
   assert.equal(line(128), 1);
   v.private_reset();
+    assert.equal(v.private_match(123), -1);
   assert.equal(page.some(x => x), false);
 });

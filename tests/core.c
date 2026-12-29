@@ -2,6 +2,7 @@
 #include <string.h>
 #include <math.h>
 #include "privacy.h"
+#include "alphabet.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 static Veil v;
@@ -224,11 +225,17 @@ int main(void)
     const struct { const char *line; int kind; } samples[] = {
         {"Password", SV_PASSWORD}, {"parol", SV_PASSWORD}, {"pin-kod", SV_PASSWORD},
         {"***", SV_PASSWORD}, {"API key", SV_KEYS}, {"apl key", SV_KEYS}, {"kluc translacii", SV_KEYS},
+        {"vremennyi kod", SV_PASSWORD}, {"adres seti", SV_IP}, {"kluc vesania", SV_KEYS},
+        {"odnorazovyi kod", SV_PASSWORD}, {"kluc strima", SV_KEYS}, {"token bota", SV_KEYS},
+        {"Client secret", SV_KEYS}, {"el. pocta", SV_EMAIL}, {"adres registracii", SV_IDENTITY},
+        {"nomer pasporta", SV_IDENTITY}, {"Account number", SV_NUMBERS},
+        {"strean key", SV_KEYS}, {"hone address", SV_IDENTITY}, {"mail(@example.org", SV_EMAIL},
+        {"car number", 0}, {"press key", 0}, {"channel name", 0}, {"stream info", 0},
         {"203.0.113.42:8080", SV_IP}, {"2001:db8:0:1::42", SV_IP},
         {"mail@example.org", SV_EMAIL}, {"+1 (202) 555-0142", SV_PHONE},
         {"0000 0000 0000 0000", SV_NUMBERS}, {"ima polzovatela", SV_IDENTITY},
         {"CPU 37% GPU 40%", 0}, {"LIVE 18:45", 0}, {"2030-07-14", 0},
-        {"1280 x 720", 0}, {"FPS 60", 0}, {"Scenes and sources", 0},
+        {"1280 x 720", 0}, {"1920 x 1080 60 FPS", 0}, {"FPS 60", 0}, {"Scenes and sources", 0},
         {"@channel", 0}, {"hello @streamer thanks", 0}, {"abc1234567890", 0},
         {"fps 6.4 38.12/70.21ms", 0}, {"999.33.12.1", 0}
     };
@@ -240,6 +247,15 @@ int main(void)
         CHECK(!!sv_sensitive(line, length, kind) == !!kind);
         CHECK(sv_sensitive(line, length, SV_ALL_TEXT));
     }
+    const char key_title[] = "kluc translacii";
+    CHECK(sv_sensitive(key_title, sizeof(key_title)-1, SV_KEYS) == (SV_LABEL | SV_HIDE));
+    const char mixed[] = "mail@example.org 192.0.2.11";
+    CHECK(sv_sensitive(mixed, sizeof(mixed)-1, SV_IP));
+    CHECK(sv_sensitive(mixed, sizeof(mixed)-1, SV_EMAIL));
+    CHECK(!sv_sensitive(mixed, sizeof(mixed)-1, SV_PHONE));
+    const char two_numbers[] = "+1 202 555 0142 / 000000000000";
+    CHECK(sv_sensitive(two_numbers, sizeof(two_numbers)-1, SV_PHONE));
+    CHECK(sv_sensitive(two_numbers, sizeof(two_numbers)-1, SV_NUMBERS));
     for (int y = 90; y < 102; y++)
         for (int x = 20; x < 170; x++) page.scores[y * SV_DOC_W + x] = .98f;
     sv_lines(&page, SV_ALL_TEXT);
@@ -253,6 +269,52 @@ int main(void)
     page.locks.count = 0;
     sv_redact(&page);
     CHECK(page.locks.count == 2);
+    // A wide, large-font row must not cover an unrelated second column or the row below.
+    page.current[0] = (Line){{30, 20, 86, 28}, SV_LABEL | SV_HIDE, 0};
+    page.current[1] = (Line){{170, 20, 72, 28}, 0, 1};
+    page.current[2] = (Line){{444, 20, 90, 28}, 0, 2};
+    page.current[3] = (Line){{30, 76, 80, 28}, 0, 3};
+    page.count = 4;
+    page.locks.count = 0;
+    sv_redact(&page);
+    CHECK(page.locks.count == 2 && page.locks.boxes[1].right < .23f);
+    page.current[1] = (Line){{30, 51, 72, 23}, 0, 1};
+    page.locks.count = 0;
+    sv_redact(&page);
+    CHECK(page.locks.count == 2 && page.locks.boxes[1].left < .025f);
+    page.mode = SV_PRIVATE;
+    page.locks.count = 0;
+    sv_redact(&page);
+    CHECK(sv_private_match(&page, SV_PRIVATE) == 2);
+    CHECK(sv_private_match(&page, SV_PRIVATE & ~SV_KEYS) < 0);
+    page.rgba[SV_DOC_N * 4 - 1]++;
+    CHECK(sv_private_match(&page, SV_PRIVATE) < 0);
+    page.current[0] = (Line){{30, 20, 86, 16}, SV_LABEL | SV_HIDE, 0};
+    page.current[1] = (Line){{278, 18, 60, 16}, 0, 1};
+    page.current[2] = (Line){{125, 22, 68, 16}, 0, 2};
+    page.current[3] = (Line){{202, 20, 68, 16}, 0, 3};
+    page.current[4] = (Line){{450, 20, 120, 16}, 0, 4};
+    page.count = 5;
+    page.locks.count = 0;
+    sv_redact(&page);
+    CHECK(page.locks.count == 4 && page.locks.boxes[1].right > .26f);
+    // Recognition lost repeated digits. Twelve distinct bright glyphs are still visible.
+    sv_private_reset(&page);
+    page.mode = SV_NUMBERS;
+    page.size = 1;
+    page.current[0].crop = (View){0, 0, 100, 14};
+    for (int i = 0; i < 12; ++i)
+        for (int k = 0; k < 4; ++k)
+            page.rgba[(SV_DOC_W + 8*i + k) * 4 + 1] = 220;
+    int zero = 1;
+    while (zero < SV_SYMBOLS && sv_characters[zero] != '0') ++zero;
+    CHECK(zero < SV_SYMBOLS);
+    for (int i = 0; i < 5; i++) page.values[2*i*SV_SYMBOLS + zero] = 1.f;
+    sv_recognize(&page);
+    CHECK(page.current[0].flag == SV_HIDE);
+    page.mode = SV_PHONE;
+    sv_recognize(&page);
+    CHECK(!page.current[0].flag);
     page.previous[230] = 31;
     page.rgba[11] = 56;
     sv_private_reset(&page);
