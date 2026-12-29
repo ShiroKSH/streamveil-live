@@ -114,7 +114,7 @@ if __name__ == '__main__':
         sample, target = layout([tile(pattern(20), 214, False, 0, False)])
         for mode in (0, 127, 128):
             assert covered(target, scan(sample, mode))[0]
-            assert not covered(target, scan(sample, mode, False))[0]
+            assert not scan(sample, mode, False)
         reader.stdin.close()
         if reader.wait() != 0:
             raise OSError('Reader failed')

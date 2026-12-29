@@ -126,9 +126,9 @@ static int triangle(const unsigned char *map, Finder a, Finder b, Finder c, Rect
     return 0;
 }
 
-void sv_qr(Privacy *p)
+void sv_qr(Privacy *p, Locks *out)
 {
-    // The text detector has finished with the connected-component queue.
+    // The queue is scratch space between connected-component passes.
     unsigned char *map = (unsigned char *)p->queue;
     for (int i = 0; i < W*H; ++i) {
         const unsigned char *pixel = p->rgba + i*4;
@@ -148,6 +148,6 @@ void sv_qr(Privacy *p)
                 if (size < area) { area = size; best = r; }
             }
         }
-        if (area < 2) sv_lock(&p->locks, best);
+        if (area < 2) sv_lock(out, best);
     }
 }

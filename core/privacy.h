@@ -37,7 +37,7 @@ void sv_lines(Privacy *p, int mode);
 int sv_batch(Privacy *p);
 void sv_recognize(Privacy *p);
 void sv_redact(Privacy *p);
-void sv_qr(Privacy *p);
+void sv_qr(Privacy *p, Locks *out);
 void sv_lock(Locks *locks, Rect area);
 int sv_sensitive(const char *text, int length, int mode);
 

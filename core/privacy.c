@@ -86,6 +86,19 @@ static void region(Privacy *p, int l, int t, int r, int b)
     }
 }
 
+static int code_pattern(const Locks *codes, int x0, int y0, int x1, int y1)
+{
+    // OCR sometimes reports a tall column of QR modules as a single word.
+    // Keep actual text lines and anything extending outside the code.
+    for (int i = 0; i < codes->count; i++) {
+        Rect r = codes->boxes[i];
+        if (x1 - x0 > (y1 - y0) * 3 / 2 && x1 - x0 > .08f * (r.right - r.left) * SV_DOC_W) continue;
+        if (x0 >= r.left * SV_DOC_W && y0 >= r.top * SV_DOC_H &&
+            x1 < r.right * SV_DOC_W && y1 < r.bottom * SV_DOC_H) return 1;
+    }
+    return 0;
+}
+
 void sv_lines(Privacy *p, int mode)
 {
     // Keep only this frame when switching from OCR to QR scanning alone.
@@ -96,6 +109,9 @@ void sv_lines(Privacy *p, int mode)
     p->mode = mode;
     p->cursor = p->count = p->locks.count = 0;
     if (!(mode & (SV_PRIVATE | SV_ALL_TEXT))) return;
+    Locks codes;
+    codes.count = 0;
+    if (mode & SV_ALL_TEXT) sv_qr(p, &codes);
     View boxes[SV_LINES];
     int total = 0;
     for (int i = 0; i < SV_DOC_N; i++) {
@@ -123,6 +139,7 @@ void sv_lines(Privacy *p, int mode)
         }
         int h = y1 - y0 + 1, w = x1 - x0 + 1;
         if (n < 10 || h < 3 || w < 4 || sum < .51f * n) continue;
+        if (codes.count && code_pattern(&codes, x0, y0, x1, y1)) continue;
         int margin = max_i(3, (h * 7 + 5) / 10);
         int l = max_i(x0 - margin, 0), t = max_i(y0 - margin, 0);
         int r = min_i(x1 + margin + 1, SV_DOC_W), b = min_i(y1 + margin + 1, SV_DOC_H);
@@ -154,6 +171,8 @@ void sv_lines(Privacy *p, int mode)
         region(p, c.x, c.y, c.x + c.w, c.y + c.h);
         if (p->locks.count) break;
     }
+    if (mode & SV_QR)
+        for (int i = 0; i < codes.count; ++i) sv_lock(&p->locks, codes.boxes[i]);
 }
 
 static void resize_word(const Privacy *p, View c, float *out)
@@ -357,7 +376,7 @@ void sv_redact(Privacy *p)
     }
     // Only exact, unchanged crops can reuse a decision. Drop previous pixels
     // when the feature is switched off. No recognized string leaves this call path.
-    if (p->mode & SV_QR) sv_qr(p);
+    if ((p->mode & SV_QR) && !(p->mode & SV_ALL_TEXT)) sv_qr(p, &p->locks);
     p->cached_count = (p->mode & SV_ALL_TEXT) ? 0 : p->count;
     if (p->mode) {
         for (int i = 0; i < SV_DOC_N * 4; ++i) p->previous[i] = p->rgba[i];

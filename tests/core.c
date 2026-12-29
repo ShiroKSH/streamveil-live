@@ -448,6 +448,16 @@ int main(void)
     CHECK(page.locks.count == 1 && page.locks.boxes[0].left*SV_DOC_W < 240 &&
           page.locks.boxes[0].bottom*SV_DOC_H > 136);
     CHECK(sv_private_match(&page, SV_QR) == 1 && sv_private_match(&page, SV_PRIVATE) < 0);
+    for (int y = 70; y < 102; ++y)
+        for (int x = 278; x < 298; ++x) page.scores[y*SV_DOC_W+x] = .92f;
+    for (int y = 69; y < 78; ++y)
+        for (int x = 430; x < 511; ++x) page.scores[y*SV_DOC_W+x] = .93f;
+    sv_lines(&page, SV_ALL_TEXT);
+    sv_redact(&page);
+    CHECK(page.locks.count == 1 && page.locks.boxes[0].left*SV_DOC_W > 390);
+    sv_lines(&page, SV_ALL_TEXT | SV_QR);
+    sv_redact(&page);
+    CHECK(page.locks.count == 1 && page.locks.boxes[0].left*SV_DOC_W < 240);
     sv_lines(&page, SV_PRIVATE);
     sv_redact(&page);
     CHECK(!page.locks.count);
