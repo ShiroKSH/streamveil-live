@@ -79,7 +79,7 @@ static void region(Privacy *p, int l, int t, int r, int b)
         }
         crop.x = x;
         crop.w = min_i(segment, r - x);
-        int flag = p->mode == SV_ALL_TEXT ? SV_HIDE : unchanged(p, crop);
+        int flag = (p->mode & SV_ALL_TEXT) ? SV_HIDE : unchanged(p, crop);
         p->current[p->count++] = (Line){crop, flag, group};
         if (x + crop.w >= r) break;
         x += crop.w - overlap;
@@ -88,10 +88,14 @@ static void region(Privacy *p, int l, int t, int r, int b)
 
 void sv_lines(Privacy *p, int mode)
 {
+    // Keep only this frame when switching from OCR to QR scanning alone.
+    if (mode == SV_QR && (p->mode & (SV_PRIVATE | SV_ALL_TEXT)))
+        for (unsigned i = sizeof(p->rgba); i < sizeof(*p); i++) ((unsigned char *)p)[i] = 0;
     p->valid = 0;
     if (p->mode != mode) p->cached_count = 0;
     p->mode = mode;
     p->cursor = p->count = p->locks.count = 0;
+    if (!(mode & (SV_PRIVATE | SV_ALL_TEXT))) return;
     for (int i = 0; i < SV_DOC_N; i++) {
         if (!(p->scores[i] > .27f)) continue;
         int n = 1, x0 = SV_DOC_W, y0 = SV_DOC_H, x1 = 0, y1 = 0;
@@ -325,7 +329,8 @@ void sv_redact(Privacy *p)
     }
     // Only exact, unchanged crops can reuse a decision. Drop previous pixels
     // when the feature is switched off. No recognized string leaves this call path.
-    p->cached_count = p->mode == SV_ALL_TEXT ? 0 : p->count;
+    if (p->mode & SV_QR) sv_qr(p);
+    p->cached_count = (p->mode & SV_ALL_TEXT) ? 0 : p->count;
     if (p->mode) {
         for (int i = 0; i < SV_DOC_N * 4; ++i) p->previous[i] = p->rgba[i];
         p->valid = 1;

@@ -13,7 +13,7 @@ struct Options {
     int strength = 20;
     bool strict = false;
     int categories = SV_DEFAULT;
-    int privacy = SV_PRIVATE;
+    int privacy = SV_PRIVATE | SV_QR;
     int x = 0, y = 0, w = 0, h = 0;
     bool pin = false;
     bool operator==(const Options &) const = default;

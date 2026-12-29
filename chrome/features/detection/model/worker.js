@@ -140,8 +140,10 @@ async function redact(bitmap, mode) {
   new Uint8Array(state.memory.buffer, state.page(), rgba.length).set(rgba);
   const cached = state.private_match(mode);
   if (cached >= 0) return new Float32Array(state.memory.buffer, state.locks(), cached * 4).slice();
-  state.private_input();
-  await infer(text, "x", "fetch_name_0", documentImage, state.scores(), page.width * page.height);
+  if (mode & 255) {
+    state.private_input();
+    await infer(text, "x", "fetch_name_0", documentImage, state.scores(), page.width * page.height);
+  }
   state.lines(mode);
   while (state.batch()) {
     await infer(read, "x", "fetch_name_0", words, state.values(), 8 * 40 * 852);

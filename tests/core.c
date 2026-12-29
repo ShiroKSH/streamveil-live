@@ -394,6 +394,29 @@ int main(void)
     sv_redact(&page);
     CHECK(sv_private_match(&page, SV_ALL_TEXT) == 0);
     CHECK(sv_private_match(&page, SV_PRIVATE) < 0);
+    memset(page.rgba, 255, sizeof(page.rgba));
+    for (int k = 0; k < 3; ++k) {
+        int x0 = 240 + (k == 1)*7*14, y0 = 52 + (k == 2)*4*14;
+        for (int y = 0; y < 28; y++) {
+            for (int x = 0; x < 49; x++) {
+                int i = x / 7, j = y / 4;
+                int dark = !i || !j || i == 6 || j == 6 || (i >= 2 && i <= 4 && j >= 2 && j <= 4);
+                if (dark) memset(page.rgba + 4*((y0+y)*SV_DOC_W + x0+x), 0, 3);
+            }
+        }
+    }
+    page.values[23] = 1.f;
+    page.image[54] = .7f;
+    sv_lines(&page, SV_QR);
+    CHECK(!page.values[23] && !page.image[54]);
+    CHECK(!sv_batch(&page));
+    sv_redact(&page);
+    CHECK(page.locks.count == 1 && page.locks.boxes[0].left*SV_DOC_W < 240 &&
+          page.locks.boxes[0].bottom*SV_DOC_H > 136);
+    CHECK(sv_private_match(&page, SV_QR) == 1 && sv_private_match(&page, SV_PRIVATE) < 0);
+    sv_lines(&page, SV_PRIVATE);
+    sv_redact(&page);
+    CHECK(!page.locks.count);
     puts("mask and privacy tests passed");
     return 0;
 }

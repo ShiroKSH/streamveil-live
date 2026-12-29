@@ -112,7 +112,7 @@ static int address(const char *s, int n)
 int sv_sensitive(const char *s, int length, int mode)
 {
     if (length <= 0 || !mode) return 0;
-    if (length > SV_STEPS || mode == SV_ALL_TEXT) return SV_HIDE;
+    if (length > SV_STEPS || (mode & SV_ALL_TEXT)) return SV_HIDE;
     char key[SV_STEPS + 1], compact[SV_STEPS + 1];
     unsigned char space[SV_STEPS];
     int letters = 0, n = 0, stars = 0, digits = 0, most = 0, plus = 0, phone = 0;

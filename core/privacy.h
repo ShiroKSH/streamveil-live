@@ -11,7 +11,7 @@ enum {
     SV_BATCH = 8, SV_STEPS = 40, SV_SYMBOLS = 852,
     SV_LINES = 256, SV_SECRETS = 256,
     SV_PASSWORD = 1, SV_KEYS = 2, SV_IP = 4, SV_EMAIL = 8, SV_PHONE = 16,
-    SV_NUMBERS = 32, SV_IDENTITY = 64, SV_PRIVATE = 127, SV_ALL_TEXT = 128,
+    SV_NUMBERS = 32, SV_IDENTITY = 64, SV_PRIVATE = 127, SV_ALL_TEXT = 128, SV_QR = 256,
     SV_HIDE = 1, SV_LABEL = 2
 };
 
@@ -37,6 +37,7 @@ void sv_lines(Privacy *p, int mode);
 int sv_batch(Privacy *p);
 void sv_recognize(Privacy *p);
 void sv_redact(Privacy *p);
+void sv_qr(Privacy *p);
 void sv_lock(Locks *locks, Rect area);
 int sv_sensitive(const char *text, int length, int mode);
 

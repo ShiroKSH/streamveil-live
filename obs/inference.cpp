@@ -237,8 +237,8 @@ void Inference::redact(Privacy &p, int mode)
         return;
     }
     if (sv_private_match(&p, mode) >= 0) return;
-    sv_private_input(&p);
-    {
+    if (mode & (SV_PRIVATE | SV_ALL_TEXT)) {
+        sv_private_input(&p);
         std::lock_guard lock(impl->inference_lock);
         infer(impl->text, impl->memory, "x", "fetch_name_0", p.image, p.scores, SV_DOC_W, SV_DOC_H,
               std::array<int64_t, 4>{1, 1, SV_DOC_H, SV_DOC_W});

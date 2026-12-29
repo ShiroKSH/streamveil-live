@@ -110,14 +110,16 @@ export function controls(form, apply) {
     elements.scene.disabled = regions.some(item => Number(item.dataset.filter) < 32 && !item.checked);
     elements.violence.disabled = !elements.blood.checked;
     el("privateFields").hidden = mode !== 1;
-    el("textStatus").value = ["Выкл.", count(fields) + " из " + fields.length, "Весь текст"][mode];
+    const qr = elements.qr.checked;
+    const status = ["Выкл.", count(fields) + " из " + fields.length, "Весь текст"][mode];
+    el("textStatus").value = qr ? (mode ? status + ", QR" : "Только QR") : status;
     el("zoneStatus").value = elements.pin.checked ? "Вкл." : "Выкл.";
     el("bodyStatus").value = count(regions) + " из " + regions.length;
     const config = {
       style: Number(elements.namedItem("style").value),
       strict: elements.strict.checked,
       categories: flags(choices, "filter"),
-      privacy: [0, flags(fields, "private"), 128][mode],
+      privacy: [0, flags(fields, "private"), 128][mode] | (qr ? 256 : 0),
       zone: readZone()
     };
     for (const key of ["strength", "threshold", "padding"]) {

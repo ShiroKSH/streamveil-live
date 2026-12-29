@@ -213,6 +213,41 @@ test("private data stays in memory and switching categories rechecks identical p
   assert.equal(page.some(x => x), false);
 });
 
+test("QR masking is independent of OCR and requires three corner markers", () => {
+  const {v} = setup();
+  const page = new Uint8Array(v.memory.buffer, v.page(), 1280 * 736 * 4);
+  const scores = new Float32Array(v.memory.buffer, v.scores(), 1280 * 736);
+  page.fill(255);
+  const mark = (x, y) => {
+    for (let row = 0; row < 7; ++row) for (let col = 0; col < 7; ++col) {
+      if (Math.max(Math.abs(3 - row), Math.abs(3 - col)) === 2) continue;
+      for (let i = 0; i < 6; ++i) {
+        const start = 4 * (1280 * (y + row * 6 + i) + x + col * 6);
+        page.fill(0, start, start + 24);
+      }
+    }
+  };
+  mark(340, 140);
+  mark(424, 140);
+  v.lines(256);
+  assert.equal(v.redact(), 0);
+  mark(340, 224);
+  assert.equal(v.private_match(256), -1);
+  v.lines(256);
+  assert.equal(v.batch(), 0);
+  assert.equal(v.redact(), 1);
+  assert.equal(v.private_match(256), 1);
+  assert.equal(v.private_match(127), -1);
+  const [l,t,r,b] = new Float32Array(v.memory.buffer, v.locks(), 4);
+  assert.ok(l*1280 < 340 && t*736 < 140 && r*1280 > 466 && b*736 > 266);
+  v.lines(127);
+  assert.equal(v.redact(), 0);
+  for (let y = 41; y < 53; y++) scores.fill(.95, 1280 * y + 100, 1280 * y + 204);
+  v.lines(384);
+  assert.equal(v.batch(), 0);
+  assert.equal(v.redact(), 2);
+});
+
 test("a second-choice at-sign needs an email domain and respects its switch", () => {
   const {v} = setup();
   const dictionary = readFileSync(join(root, "core/alphabet.h"), "utf8").split("{")[1]

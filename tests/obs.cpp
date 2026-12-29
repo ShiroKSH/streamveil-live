@@ -163,7 +163,7 @@ int main(int argc, char **argv)
     auto props = obs_source_properties(filter);
     for (auto key : {"chest", "nipples", "female", "male", "rear", "clothing", "torso",
                      "second", "blood", "violence", "scene", "privacy", "pin", "ip", "password",
-                     "keys", "phone", "email", "numbers", "identity"})
+                     "keys", "phone", "email", "numbers", "identity", "qr"})
         if (!obs_properties_get(props, key)) return 7;
     std::string state = obs_property_description(obs_properties_get(props, "state"));
     printf("State %s\n", state.c_str());
@@ -203,7 +203,7 @@ int main(int argc, char **argv)
             if (argc > 4 && std::string(argv[4]) == "--switches") {
                 for (auto key : {"blood", "ip", "password", "keys", "phone", "email", "numbers",
                                  "identity", "chest", "nipples", "male", "female", "rear", "clothing",
-                                 "scene", "violence", "second"}) {
+                                 "scene", "violence", "second", "qr"}) {
                     obs_data_set_bool(settings, key, false);
                     obs_source_update(filter, settings);
                     ok &= wait_for(30, true);

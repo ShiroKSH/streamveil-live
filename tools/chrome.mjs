@@ -16,7 +16,7 @@ execFileSync(process.env.ZIG ?? "zig", [
   "cc", "-target", "wasm32-freestanding", "-O3", "-nostdlib", "-mbulk-memory", "-fvisibility=hidden",
   "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,--export-memory", "-Wl,--strip-all",
   "core/veil.c", "core/mirror.c", "core/blood.c", "core/exposure.c",
-  "core/privacy.c", "core/sensitive.c", "core/web.c", "-o", wasm
+  "core/privacy.c", "core/qr.c", "core/sensitive.c", "core/web.c", "-o", wasm
 ], {stdio: "inherit", cwd: root});
 const module = new WebAssembly.Module(readFileSync(wasm));
 if (WebAssembly.Module.imports(module).length) throw new Error("Unexpected native import");

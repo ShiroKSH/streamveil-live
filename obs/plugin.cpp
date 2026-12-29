@@ -407,6 +407,7 @@ void defaults(obs_data_t *s)
     for (auto item : violence) obs_data_set_default_bool(s, item.key, true);
     for (auto item : private_data) obs_data_set_default_bool(s, item.key, true);
     obs_data_set_default_int(s, "privacy", 1);
+    obs_data_set_default_bool(s, "qr", true);
     obs_data_set_default_int(s, "zone_width", 25);
     obs_data_set_default_int(s, "zone_height", 10);
 }
@@ -434,11 +435,13 @@ void update(void *ptr, obs_data_t *s)
         return mask;
     };
     int privacy = value("privacy", 0, 2);
+    int data = privacy == 2 ? SV_ALL_TEXT : privacy == 1 ? flags(private_data) : 0;
+    if (obs_data_get_bool(s, "qr")) data |= SV_QR;
     std::lock_guard lock(f.options_lock);
     f.settings = {value("threshold", 10, 90) / 100.f, value("padding", 5, 80) / 100.f,
                   value("style", 0, 2), value("strength", 8, 64), obs_data_get_bool(s, "strict"),
                   flags(subjects) | flags(violence),
-                  privacy == 2 ? SV_ALL_TEXT : privacy == 1 ? flags(private_data) : 0,
+                  data,
                   value("zone_x", 0, 99), value("zone_y", 0, 99),
                   value("zone_width", 1, 100), value("zone_height", 1, 100),
                   obs_data_get_bool(s, "pin")};
@@ -536,6 +539,8 @@ obs_properties_t *properties(void *ptr)
         obs_property_set_visible(obs_properties_get(p, "fields"), obs_data_get_int(s, "privacy") == 1);
         return true;
     });
+    auto qr = obs_properties_add_bool(props, "qr", tr("QR"));
+    obs_property_set_long_description(qr, tr("QRTip"));
     auto pin = obs_properties_create();
     auto slider = [pin](const char *key, const char *title, int min) {
         auto prop = obs_properties_add_int_slider(pin, key, tr(title), min, 99 + min, 1);

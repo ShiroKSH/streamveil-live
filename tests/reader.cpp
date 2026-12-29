@@ -6,7 +6,7 @@
 
 using namespace streamveil;
 
-// Each test case has a one-byte mode and a 1280 by 736 RGBA page.
+// One-byte text mode, optionally prefixed with 255 for QR, then a 1280 by 736 RGBA page.
 // Only normalized masks and elapsed time leave the recognizer.
 int wmain(int argc, wchar_t **argv)
 {
@@ -16,7 +16,10 @@ int wmain(int argc, wchar_t **argv)
         Inference detector(argv[1]);
         auto page = std::make_unique<Privacy>();
         for (int mode; (mode = getchar()) != EOF;) {
-            if (mode > SV_ALL_TEXT) return 3;
+            bool qr = mode == 255;
+            if (qr) mode = getchar();
+            if (mode < 0 || mode > SV_ALL_TEXT) return 3;
+            if (qr) mode |= SV_QR;
             if (fread(page->rgba, 1, sizeof(page->rgba), stdin) != sizeof(page->rgba)) return 3;
             auto start = std::chrono::steady_clock::now();
             detector.redact(*page, mode);

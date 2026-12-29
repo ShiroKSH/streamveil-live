@@ -33,7 +33,7 @@ set(CMAKE_CXX_STANDARD 20)
 add_compile_options(/utf-8 /W4 /wd4100 /wd4244 /wd4505 /wd4191)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 
-add_library(veil STATIC core/veil.c core/mirror.c core/blood.c core/exposure.c core/privacy.c core/sensitive.c)
+add_library(veil STATIC core/veil.c core/mirror.c core/blood.c core/exposure.c core/privacy.c core/qr.c core/sensitive.c)
 target_include_directories(veil PUBLIC core)
 add_library(inference STATIC obs/inference.cpp)
 target_include_directories(inference PUBLIC obs)
