@@ -222,6 +222,37 @@ int main(void)
     memset(v.logits, 0, sizeof(v.logits));
     CHECK(sv_blood_finish(&v, 0, 0) == 1);
 
+    sv_select(&v, SV_DEFAULT);
+    sv_prepare(&v, q, 250);
+    memset(v.predictions, 0, sizeof(v.predictions));
+    memset(v.auxiliary, 0, sizeof(v.auxiliary));
+    box(0, 2, .08f, 280, 160, 48, 64);
+    v.predictions[4 * SV_ANCHORS] = .91f;
+    v.auxiliary[0] = 280;
+    v.auxiliary[SV_HOT_ANCHORS] = 160 + 128;
+    v.auxiliary[2 * SV_HOT_ANCHORS] = 48;
+    v.auxiliary[3 * SV_HOT_ANCHORS] = 64;
+    v.auxiliary[(4 + 7) * SV_HOT_ANCHORS] = .62f;
+    sv_fuse(&v, .28f);
+    CHECK(v.hint_count == 1 && sv_decode(&v, .28f, 0) == 1);
+    CHECK(sv_finish(&v, .3f, 16, 0) == 0);
+    v.crops[0].support = 2.f;
+    CHECK(sv_finish(&v, .3f, 16, 0) == 1);
+    sv_reset(&v);
+    v.crops[0].pig = 6.f;
+    CHECK(sv_finish(&v, .3f, 16, 0) == 0);
+    sv_select(&v, SV_DEFAULT & ~SV_SECOND);
+    CHECK(sv_decode(&v, .28f, 0) == 0);
+    sv_select(&v, SV_DEFAULT & ~SV_CHEST);
+    sv_fuse(&v, .28f);
+    CHECK(v.hint_count == 0 && sv_decode(&v, .28f, 0) == 0);
+    sv_select(&v, SV_DEFAULT);
+    sv_fuse(&v, .75f);
+    CHECK(v.hint_count == 0);
+    sv_fuse(&v, .28f);
+    sv_prepare(&v, q, 16);
+    CHECK(!v.hint_count);
+
     const struct { const char *line; int kind; } samples[] = {
         {"Password", SV_PASSWORD}, {"parol", SV_PASSWORD}, {"pin-kod", SV_PASSWORD},
         {"***", SV_PASSWORD}, {"API key", SV_KEYS}, {"apl key", SV_KEYS}, {"kluc translacii", SV_KEYS},

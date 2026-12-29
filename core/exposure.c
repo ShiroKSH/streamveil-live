@@ -45,6 +45,7 @@ static float evidence(const Veil *v, const float *a, int clothing, float p, floa
 
 void sv_fuse(Veil *v, float threshold)
 {
+    v->hint_count = 0;
     if (v->blocked & SV_SECOND) return;
     const int labels[][3] = {{2, 7, SV_CHEST}, {7, 11, SV_MALE}, {9, 3, SV_FEMALE},
                              {11, 5, SV_REAR}, {11, 12, SV_REAR}};
@@ -80,5 +81,11 @@ void sv_fuse(Veil *v, float threshold)
         float score = evidence(v, v->predictions + index, label + 1, base, confidence, overlap);
         if (score >= .2f && base >= .10f && base < .67f)
             p[index] = low(.67f, base + (1.f - base) * (.11f + .16f * confidence));
+        // Keep a weak pair separate from confirmed detections until its crop is classified.
+        if (p[index] < threshold && base + .23f + .14f * confidence >= threshold &&
+            overlap >= .30f && score >= -1.5f) {
+            v->hints[v->hint_count].anchor = index;
+            v->hints[v->hint_count++].label = label;
+        }
     }
 }

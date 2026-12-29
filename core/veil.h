@@ -24,12 +24,13 @@ enum {
 };
 
 typedef struct { float left, top, right, bottom; } Rect;
-typedef struct { Rect rect; float score; int label, crop; } Detection;
+typedef struct { Rect rect; float score; int label, crop, tentative; } Detection;
 typedef struct { int x, y, w, h; } View;
 typedef struct {
     int x, y, w, h;
     float pig, art, animal, clothing;
     int rated_safe, mirrored, possible_pet;
+    float support;
 } Crop;
 typedef struct { Rect rect, detection; int label, remaining; } Track;
 typedef struct {
@@ -47,6 +48,8 @@ typedef struct {
     float auxiliary[SV_HOT_PLANES * SV_HOT_ANCHORS];
     float patch[3 * SV_RATING_SIDE * SV_RATING_SIDE];
     float logits[SV_CLASSES];
+    struct { int anchor, label; } hints[5];
+    int hint_count;
     Detection found[SV_MAX_BOXES];
     Crop crops[SV_MAX_CROPS];
     int count, crop_count, overflow;

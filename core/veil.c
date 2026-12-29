@@ -1,6 +1,7 @@
 #include "veil.h"
 #include "calibration.h"
 #include "character.h"
+#include "support.h"
 
 static float low(float a, float b) { return a < b ? a : b; }
 static float high(float a, float b) { return a > b ? a : b; }
@@ -38,6 +39,7 @@ static int scene_changed(Veil *v);
 
 void sv_prepare(Veil *v, View view, int elapsed_ms)
 {
+    v->hint_count = 0;
     if (scene_changed(v) || elapsed_ms > 180 || v->view.w != view.w || v->view.h != view.h) sv_reset(v);
     v->view = view;
     for (int i = 0; i < SV_PIXELS; ++i) {
@@ -63,6 +65,16 @@ static int category(int id)
     return flags[id];
 }
 
+static int anchor_rect(View q, const float *p, Rect *out)
+{
+    float x = p[0], y = p[SV_ANCHORS], w = p[SV_ANCHORS * 2], h = p[SV_ANCHORS * 3];
+    if (!(x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h &&
+          w > 1 && h > 1 && w <= SV_WIDTH * 2 && h <= SV_HEIGHT * 2)) return 0;
+    *out = (Rect){high(q.x, x - w * .5f), high(q.y, y - h * .5f),
+                  low(q.x + q.w, x + w * .5f), low(q.y + q.h, y + h * .5f)};
+    return 1;
+}
+
 // Keep a bounded, score-ordered shortlist. The model emits 5,040 anchors.
 static int shortlist(Veil *v, Detection *top, float threshold, int strict)
 {
@@ -85,11 +97,8 @@ static int shortlist(Veil *v, Detection *top, float threshold, int strict)
             if (s >= required && s > score && s <= 1.f) { score = s; label = k; }
         }
         if (label < 0) continue;
-        float x = p[0], y = p[SV_ANCHORS], w = p[SV_ANCHORS * 2], h = p[SV_ANCHORS * 3];
-        if (!(x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h &&
-              w > 1 && h > 1 && w <= SV_WIDTH * 2 && h <= SV_HEIGHT * 2)) continue;
-        Rect r = {high(q.x, x - w * .5f), high(q.y, y - h * .5f),
-                  low(q.x + q.w, x + w * .5f), low(q.y + q.h, y + h * .5f)};
+        Rect r;
+        if (!anchor_rect(q, p, &r)) continue;
         // A lower threshold may continue a tracked region, but never start one.
         if (score < threshold) {
             int match = 0;
@@ -107,7 +116,7 @@ static int shortlist(Veil *v, Detection *top, float threshold, int strict)
             --i;
         }
         if (i < 192) {
-            top[i] = (Detection){r, rank, label, -1};
+            top[i] = (Detection){r, rank, label, -1, 0};
             if (n < 192) ++n;
         }
     }
@@ -194,6 +203,21 @@ int sv_decode(Veil *v, float threshold, int strict)
         if (strict || !covered(d.label)) d.crop = assign_crop(v, d.rect);
         v->found[v->count++] = d;
     }
+    // Reserve all slots for normal detections first. A weak proposal cannot cause overflow.
+    for (int j = 0; j < v->hint_count && v->count < SV_MAX_BOXES; j++) {
+        int label = v->hints[j].label;
+        if (v->blocked & (SV_SECOND | category(label))) continue;
+        const float *p = v->predictions + v->hints[j].anchor;
+        Rect r;
+        if (!anchor_rect(v->view, p, &r)) continue;
+        int duplicate = 0;
+        for (int i = 0; i < v->count; i++)
+            if (iou(r, v->found[i].rect) > .42f) duplicate = 1;
+        if (duplicate) continue;
+        int crop = assign_crop(v, r);
+        if (crop < 0) continue;
+        v->found[v->count++] = (Detection){r, p[(4+label)*SV_ANCHORS], label, crop, 1};
+    }
     return v->crop_count;
 }
 
@@ -265,7 +289,11 @@ static void classify(const Veil *v, Crop *c)
 
 void sv_classify(Veil *v, int index)
 {
-    classify(v, &v->crops[index]);
+    Crop *c = &v->crops[index];
+    classify(v, c);
+    float score = sv_support[SV_CLASSES];
+    for (int i = 0; i < SV_CLASSES; i++) score += sv_support[i] * v->logits[i];
+    c->support = score * sv_support_unit;
 }
 
 static int is_animal(Crop c, float confidence)
@@ -434,6 +462,7 @@ static int excluded(const Veil *v, Detection d, int strict)
 {
     if (d.crop < 0) return 0;
     Crop c = v->crops[d.crop];
+    if (d.tentative && (!(c.support > 0) || c.clothing > 0 || c.possible_pet || c.mirrored)) return 1;
     if (is_animal(c, d.score)) return 1;
     if (strict || d.score >= .7f || covered(d.label)) return 0;
     if (c.rated_safe || ((c.mirrored || c.possible_pet) && d.score < .65f)) return 1;
