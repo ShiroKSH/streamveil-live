@@ -61,7 +61,7 @@ typedef struct {
     Rect stains[SV_MAX_CROPS];
     Crop stain_context;
     unsigned char previous[40 * 24];
-    View scene_view;
+    View scene_view, second_view;
     int graphic, blocked;
 } Veil;
 

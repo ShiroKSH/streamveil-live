@@ -253,6 +253,34 @@ int main(void)
     sv_prepare(&v, q, 16);
     CHECK(!v.hint_count);
 
+    // The second detector sees a zoomed inset, while the output stays on the original screen.
+    memset(&v, 0, sizeof(v));
+    checker((View){373, 102, 144, 180}, 0);
+    sv_prepare(&v, q, 250);
+    sv_second_input(&v);
+    View zoom = v.second_view;
+    CHECK(zoom.w == 240 && zoom.h == 240);
+    box(0, 2, .08f, 450, 160, 48, 64);
+    v.predictions[4 * SV_ANCHORS] = .91f;
+    float scale = (float)SV_HOT_SIDE / zoom.w;
+    v.auxiliary[0] = (450 - zoom.x) * scale;
+    v.auxiliary[SV_HOT_ANCHORS] = (160 - zoom.y) * scale;
+    v.auxiliary[2 * SV_HOT_ANCHORS] = 48 * scale;
+    v.auxiliary[3 * SV_HOT_ANCHORS] = 64 * scale;
+    v.auxiliary[(4 + 7) * SV_HOT_ANCHORS] = .62f;
+    sv_fuse(&v, .28f);
+    CHECK(v.hint_count == 1 && sv_decode(&v, .28f, 0) == 1);
+    v.crops[0].support = 2.f;
+    CHECK(sv_finish(&v, 0, 16, 0) == 1);
+    CHECK(fabsf((v.masks[0].left + v.masks[0].right) * .5f - 450.f / 640) < .001f);
+    CHECK(fabsf((v.masks[0].top + v.masks[0].bottom) * .5f - 148.f / 360) < .001f);
+    checker(q, 0);
+    sv_prepare(&v, q, 250);
+    sv_second_input(&v);
+    CHECK(!v.second_view.w);
+    CHECK(v.second[128 * SV_WIDTH] == v.image[0]);
+    CHECK(fabsf(v.second[0] - 114.f/255.f) < .001f);
+
     const struct { const char *line; int kind; } samples[] = {
         {"Password", SV_PASSWORD}, {"parol", SV_PASSWORD}, {"pin-kod", SV_PASSWORD},
         {"***", SV_PASSWORD}, {"API key", SV_KEYS}, {"apl key", SV_KEYS}, {"kluc translacii", SV_KEYS},

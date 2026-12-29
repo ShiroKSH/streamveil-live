@@ -40,6 +40,7 @@ static int scene_changed(Veil *v);
 void sv_prepare(Veil *v, View view, int elapsed_ms)
 {
     v->hint_count = 0;
+    v->second_view.w = 0;
     if (scene_changed(v) || elapsed_ms > 180 || v->view.w != view.w || v->view.h != view.h) sv_reset(v);
     v->view = view;
     for (int i = 0; i < SV_PIXELS; ++i) {

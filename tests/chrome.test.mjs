@@ -94,6 +94,24 @@ test("recognizing an animal must not remove a separate mask", () => {
   assert.ok(masks[0] > .6);
 });
 
+test("the square detector enlarges an inset without moving the primary image", () => {
+  const {v, frame} = setup();
+  for (let y = 110; y < 270; ++y) frame.fill(255, (640*y + 370)*4, (640*y + 510)*4);
+  v.prepare(20);
+  v.second_input();
+  const aux = new Float32Array(v.memory.buffer, v.second(), 640 * 640);
+  const image = new Float32Array(v.memory.buffer, v.image(), 640 * 384);
+  assert.equal(image[190*640 + 300], 0);
+  assert.equal(image[190*640 + 440], 1);
+  assert.equal(aux[320*640 + 300], 1);
+  assert.ok(Math.abs(aux[0] - 114/255) < .001);
+  frame.fill(255);
+  v.prepare(20);
+  v.second_input();
+  assert.equal(aux[128*640], 1);
+  assert.ok(Math.abs(aux[0] - 114/255) < .001);
+});
+
 test("uncertain regions need a current matching track, strict mode includes clothing", () => {
   const {v, box, pred} = setup();
   v.prepare(17);
