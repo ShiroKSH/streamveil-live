@@ -26,7 +26,7 @@ void sv_lock(Locks *locks, Rect r)
 // A changed pixel anywhere can introduce a new line. Never sample or hash this comparison.
 int sv_private_match(const Privacy *p, int mode)
 {
-    if (!mode || mode != p->mode || !p->cached_count) return -1;
+    if (!mode || mode != p->mode || !p->valid) return -1;
 #ifdef __wasm__
     for (int i = 0; i < SV_DOC_N * 4; i += 8) {
         unsigned long long a, b;
@@ -88,6 +88,7 @@ static void region(Privacy *p, int l, int t, int r, int b)
 
 void sv_lines(Privacy *p, int mode)
 {
+    p->valid = 0;
     if (p->mode != mode) p->cached_count = 0;
     p->mode = mode;
     p->cursor = p->count = p->locks.count = 0;
@@ -207,18 +208,43 @@ static int repeated_number(const Privacy *p, View c, const char *text, int lengt
 
 void sv_recognize(Privacy *p)
 {
+    int at = 0;
+    if (p->mode & SV_EMAIL)
+        for (int j = 1; j < SV_SYMBOLS; j++) if (sv_characters[j] == '@') { at = j; break; }
     for (int i = 0; i < p->size; i++) {
         char text[SV_STEPS];
         int length = 0, last = -1;
+        int alternate = -1;
+        float confidence = .06f;
         for (int t = 0; t < SV_STEPS; t++) {
             float *scores = p->values + (i * SV_STEPS + t) * SV_SYMBOLS;
             int best = 0;
             for (int j = 1; j < SV_SYMBOLS; j++) if (scores[j] > scores[best]) best = j;
-            if (best && best != last) text[length++] = (char)sv_characters[best];
+            if (best && best != last) {
+                if (at && scores[at] > confidence) {
+                    alternate = length;
+                    confidence = scores[at];
+                }
+                text[length++] = (char)sv_characters[best];
+            }
             last = best;
         }
         Line *line = &p->current[p->batch[i]];
         line->flag = sv_sensitive(text, length, p->mode);
+        // On small text the top character can be a letter. Test one alternative
+        // only if the resulting string also passes the email syntax check.
+        if (!line->flag && alternate > 0 && text[alternate] != '@') {
+            char saved = text[alternate];
+            text[alternate] = '@';
+            line->flag = sv_sensitive(text, length, SV_EMAIL);
+            text[alternate] = saved;
+        }
+        // A long domain can cross the edge between overlapping OCR crops.
+        // Cover the whole group only for an attached at-sign inside a full segment.
+        if (!line->flag && (p->mode & SV_EMAIL) && line->crop.w == line->crop.h * 10) {
+            for (int k = 1; k + 1 < length; k++)
+                if (text[k] == '@' && text[k-1] != ' ' && text[k+1] != ' ') line->flag = SV_HIDE;
+        }
         if (!line->flag && repeated_number(p, line->crop, text, length)) line->flag = SV_HIDE;
     }
 }
@@ -300,6 +326,8 @@ void sv_redact(Privacy *p)
     // Only exact, unchanged crops can reuse a decision. Drop previous pixels
     // when the feature is switched off. No recognized string leaves this call path.
     p->cached_count = p->mode == SV_ALL_TEXT ? 0 : p->count;
-    if (p->cached_count)
+    if (p->mode) {
         for (int i = 0; i < SV_DOC_N * 4; ++i) p->previous[i] = p->rgba[i];
+        p->valid = 1;
+    }
 }

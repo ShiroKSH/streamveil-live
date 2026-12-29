@@ -26,7 +26,7 @@ typedef struct {
     float words[SV_BATCH * 3 * SV_WORD_N];
     float values[SV_BATCH * SV_STEPS * SV_SYMBOLS];
     Line current[SV_LINES], cached[SV_LINES];
-    int count, cached_count, batch[SV_BATCH], size, cursor, mode;
+    int count, cached_count, batch[SV_BATCH], size, cursor, mode, valid;
     Locks locks;
 } Privacy;
 

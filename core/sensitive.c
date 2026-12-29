@@ -21,6 +21,7 @@ static int field(const char *key, int mode)
         {SV_KEYS, "apikey"}, {SV_KEYS, "apisecret"}, {SV_KEYS, "apitoken"},
         {SV_KEYS, "aplkey"}, {SV_KEYS, "apltoken"}, {SV_KEYS, "aplsecret"},
         {SV_KEYS, "privatekey"}, {SV_KEYS, "secretkey"}, {SV_KEYS, "accesstoken"},
+        {SV_KEYS, "accestoken"}, {SV_KEYS, "accessoken"},
         {SV_KEYS, "accesskey"}, {SV_KEYS, "authorization"}, {SV_KEYS, "streamkey"},
         {SV_KEYS, "sessionid"}, {SV_KEYS, "walletseed"}, {SV_KEYS, "seedphrase"},
         {SV_KEYS, "kluctranslacii"}, {SV_KEYS, "kluctransl"}, {SV_KEYS, "klucpotoka"},
@@ -40,6 +41,7 @@ static int field(const char *key, int mode)
         {SV_NUMBERS, "accountnumber"}, {SV_NUMBERS, "kodskarty"},
         {SV_NUMBERS, "nomerkarty"}, {SV_NUMBERS, "nomersceta"}, {SV_NUMBERS, "iban"},
         {SV_IDENTITY, "homeaddress"}, {SV_IDENTITY, "deliveryaddress"}, {SV_IDENTITY, "fullname"},
+        {SV_IDENTITY, "fullnane"}, {SV_IDENTITY, "fullnrame"},
         {SV_IDENTITY, "username"}, {SV_IDENTITY, "dateofbirth"}, {SV_IDENTITY, "passport"},
         {SV_IDENTITY, "login"}, {SV_IDENTITY, "imapolzovatela"}, {SV_IDENTITY, "polnoeima"},
         {SV_IDENTITY, "familia"}, {SV_IDENTITY, "adresprojivania"}, {SV_IDENTITY, "adresdostavki"},
@@ -63,6 +65,11 @@ static int field(const char *key, int mode)
     for (unsigned i = 0; i < sizeof(sv_variants) / sizeof(*sv_variants); i++) {
         if (!(sv_variants[i].kind & mode)) continue;
         const char *a = key, *b = sv_variants[i].name;
+        if (sv_variants[i].kind == SV_KEYS) {
+            const char *prefix = "primary";
+            while (*prefix && *prefix == *a) { ++a; ++prefix; }
+            if (*prefix) a = key;
+        }
         while (*b && *a == *b) { ++a; ++b; }
         if (!*b) return SV_HIDE | (*a ? 0 : SV_LABEL);
     }
@@ -93,7 +100,11 @@ static int address(const char *s, int n)
             } else letters++;
             ++i;
         }
-        if ((colons >= 3 && letters >= 4) || (pair && letters > 0)) return 1;
+        // A four-part recording timecode also has three colons. IPv6 has
+        // more, or a compressed run. OCR can lose one colon inside brackets.
+        if ((colons >= 4 && letters >= 4) || (pair && letters > 0)) return 1;
+        if (start && s[start-1] == '[' && colons && letters >= 6 &&
+            (colons >= 2 || (i < n && (s[i] == ']' || s[i] == '=')))) return 1;
     }
     return 0;
 }
@@ -103,13 +114,17 @@ int sv_sensitive(const char *s, int length, int mode)
     if (length <= 0 || !mode) return 0;
     if (length > SV_STEPS || mode == SV_ALL_TEXT) return SV_HIDE;
     char key[SV_STEPS + 1], compact[SV_STEPS + 1];
+    unsigned char space[SV_STEPS];
     int letters = 0, n = 0, stars = 0, digits = 0, most = 0, plus = 0, phone = 0;
     int big = 0, big_digits = 0, big_alpha = 0, opaque = 0, attached = 0, number = 0;
     for (int i = 0; i < length; ++i) {
         char c = s[i];
         if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
         if (alpha(c) || digit(c)) key[letters++] = c;
-        if (c != ' ') compact[n++] = c;
+        if (c != ' ') {
+            space[n] = i > 0 && s[i-1] == ' ';
+            compact[n++] = c;
+        }
         if (c == '+') { plus = 1; digits = 0; }
         stars = c == '*' ? stars + 1 : 0;
         if (stars >= 3 && (mode & SV_PASSWORD)) return SV_HIDE;
@@ -139,8 +154,13 @@ int sv_sensitive(const char *s, int length, int mode)
         int prev = i - 1;
         if (prev > 0 && compact[prev] == '(') --prev;
         if (!alpha(compact[prev]) && !digit(compact[prev])) continue;
-        for (int j = i + 2; j + 1 < n; j++)
-            if (compact[j] == '.' && alpha(compact[j+1])) return SV_HIDE;
+        for (int j = i + 1; j + 1 < n; j++) {
+            if (compact[j] == '.' && j >= i + 2 && alpha(compact[j+1])) {
+                if (!space[i] || !space[j+1]) return SV_HIDE;
+                break;
+            }
+            if (!alpha(compact[j]) && !digit(compact[j]) && compact[j] != '-') break;
+        }
     }
     if ((mode & SV_IP) && address(compact, n)) return SV_HIDE;
     if ((phone || most == 10 || most == 11) && (mode & SV_PHONE)) return SV_HIDE;

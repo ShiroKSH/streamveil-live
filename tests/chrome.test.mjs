@@ -173,17 +173,50 @@ test("private data stays in memory and switching categories rechecks identical p
     }
     return v.redact();
   }
-    assert.equal(v.private_match(127), -1);
-    assert.equal(line(127), 1);
-    assert.equal(v.private_match(127), 1);
-    assert.equal(v.private_match(123), -1);
-    page[page.length - 1] ^= 1;
-    assert.equal(v.private_match(127), -1);
-    assert.equal(line(127), 1);
+  assert.equal(v.private_match(127), -1);
+  assert.equal(line(127), 1);
+  assert.equal(v.private_match(127), 1);
+  assert.equal(v.private_match(123), -1);
+  page[page.length - 1] ^= 1;
+  assert.equal(v.private_match(127), -1);
+  assert.equal(line(127), 1);
   assert.equal(line(123), 0);
-    assert.equal(v.private_match(123), 0);
+  assert.equal(v.private_match(123), 0);
   assert.equal(line(128), 1);
+  assert.equal(v.private_match(128), 1);
+  page[0] ^= 1;
+  assert.equal(v.private_match(128), -1);
+  v.lines(128);
+  assert.equal(v.private_match(128), -1);
+  assert.equal(v.redact(), 0);
+  assert.equal(v.private_match(128), 0);
   v.private_reset();
-    assert.equal(v.private_match(123), -1);
+  assert.equal(v.private_match(128), -1);
   assert.equal(page.some(x => x), false);
+});
+
+test("a second-choice at-sign needs an email domain and respects its switch", () => {
+  const {v} = setup();
+  const dictionary = readFileSync(join(root, "core/alphabet.h"), "utf8").split("{")[1]
+    .match(/\d+/g).map(Number);
+  const scores = new Float32Array(v.memory.buffer, v.scores(), 1280 * 736);
+  const values = new Float32Array(v.memory.buffer, v.values(), 8 * 40 * 852);
+  const page = new Uint8Array(v.memory.buffer, v.page(), scores.length * 4);
+  function run(text, mode) {
+    page[1280 * 4 * 45 + 448]++;
+    for (let y = 41; y < 53; y++) scores.fill(.95, 1280 * y + 100, 1280 * y + 204);
+    v.lines(mode);
+    assert.equal(v.batch(), 1);
+    values.fill(0);
+    Array.from(text).forEach((letter, i) => {
+      const base = 2 * i * 852;
+      values[base + dictionary.indexOf(letter.charCodeAt(0))] = .83;
+      if (i === 4) values[base + dictionary.indexOf(64)] = .17;
+    });
+    v.recognize();
+    return v.redact();
+  }
+  assert.equal(run("testgexample.com", 127), 1);
+  assert.equal(run("testgexample.com", 119), 0);
+  assert.equal(run("testgame", 127), 0);
 });

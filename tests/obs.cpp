@@ -161,7 +161,9 @@ int main(int argc, char **argv)
     obs_set_output_source(0, source);
     bool ok = wait_for(broken ? 180 : 30, !broken);
     auto props = obs_source_properties(filter);
-    for (auto key : {"blood", "violence", "scene", "ip", "password", "privacy", "pin", "male", "female"})
+    for (auto key : {"chest", "nipples", "female", "male", "rear", "clothing", "torso",
+                     "second", "blood", "violence", "scene", "privacy", "pin", "ip", "password",
+                     "keys", "phone", "email", "numbers", "identity"})
         if (!obs_properties_get(props, key)) return 7;
     std::string state = obs_property_description(obs_properties_get(props, "state"));
     printf("State %s\n", state.c_str());
@@ -199,7 +201,9 @@ int main(int argc, char **argv)
                 output(dest / (i == 1 ? "mosaic.rgba" : "solid.rgba"));
             }
             if (argc > 4 && std::string(argv[4]) == "--switches") {
-                for (auto key : {"blood", "ip", "password", "chest", "nipples"}) {
+                for (auto key : {"blood", "ip", "password", "keys", "phone", "email", "numbers",
+                                 "identity", "chest", "nipples", "male", "female", "rear", "clothing",
+                                 "scene", "violence", "second"}) {
                     obs_data_set_bool(settings, key, false);
                     obs_source_update(filter, settings);
                     ok &= wait_for(30, true);

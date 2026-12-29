@@ -261,6 +261,11 @@ int main(void)
         {"Client secret", SV_KEYS}, {"el. pocta", SV_EMAIL}, {"adres registracii", SV_IDENTITY},
         {"nomer pasporta", SV_IDENTITY}, {"Account number", SV_NUMBERS},
         {"strean key", SV_KEYS}, {"hone address", SV_IDENTITY}, {"mail(@example.org", SV_EMAIL},
+        {"primary strean key", SV_KEYS}, {"access oken", SV_KEYS}, {"full nane", SV_IDENTITY},
+        {"[2001:db8:1]:8080", SV_IP}, {"[2001:db8::1]:8080", SV_IP},
+        {"2001:db8:8a2e:370:7334:0:0:1", SV_IP}, {"REC 00:01:14:23", 0},
+        {"Hello @channel. Welcome!", 0}, {"Hello @channel / hello.org", 0},
+        {"demo.user+test@example.com", SV_EMAIL}, {"Name @ example.org", SV_EMAIL},
         {"car number", 0}, {"press key", 0}, {"channel name", 0}, {"stream info", 0},
         {"203.0.113.42:8080", SV_IP}, {"2001:db8:0:1::42", SV_IP},
         {"mail@example.org", SV_EMAIL}, {"+1 (202) 555-0142", SV_PHONE},
@@ -350,6 +355,17 @@ int main(void)
     page.rgba[11] = 56;
     sv_private_reset(&page);
     CHECK(!page.previous[230] && !page.rgba[11] && !page.count && !page.locks.count);
+    CHECK(sv_private_match(&page, SV_PRIVATE) < 0);
+    sv_lines(&page, SV_PRIVATE);
+    sv_redact(&page);
+    CHECK(sv_private_match(&page, SV_PRIVATE) == 0);
+    page.rgba[17] = 1;
+    CHECK(sv_private_match(&page, SV_PRIVATE) < 0);
+    sv_lines(&page, SV_ALL_TEXT);
+    CHECK(sv_private_match(&page, SV_ALL_TEXT) < 0);
+    sv_redact(&page);
+    CHECK(sv_private_match(&page, SV_ALL_TEXT) == 0);
+    CHECK(sv_private_match(&page, SV_PRIVATE) < 0);
     puts("mask and privacy tests passed");
     return 0;
 }
