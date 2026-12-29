@@ -2,6 +2,7 @@
 
 // Evidence for an animal in this region only. Bias last.
 static const float sv_fauna_unit = 1.148120355e-04f;
+static const float sv_fauna_confirm = -3.416943550e+00f;
 static const short sv_fauna[1001] = {
     107, 483, 232, 608, 470, 33, -277, 4, 381, 110, 487, 953, -167, -51, 126, -269,
     251, 172, 66, -395, -95, 496, -417, 168, 212, 13, 214, -123, -105, 451, -102, 334,

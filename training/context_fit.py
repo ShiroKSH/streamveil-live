@@ -127,6 +127,8 @@ def save_header(path, weights, threshold, name='support'):
     with path.open('w', encoding='ascii', newline='\n') as out:
         out.write('#pragma once\n\n// ' + comments[name] + ' Bias last.\n')
         out.write(f'static const float sv_{name}_unit = {unit:.9e}f;\n')
+        if name == 'fauna':
+            out.write(f'static const float sv_fauna_confirm = {2.-threshold:.9e}f;\n')
         out.write('static const short sv_' + name + '[1001] = {\n')
         for i in range(0, len(values), 16):
             out.write('    ' + ', '.join(map(str, values[i:i+16])) + ',\n')

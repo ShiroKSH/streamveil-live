@@ -150,7 +150,12 @@ void sv_lines(Privacy *p, int mode)
             int height = min_i(b - t, c.h);
             int dy = b + t - (c.y * 2 + c.h);
             int gap = max_i(l - c.x - c.w, c.x - r);
-            if (gap > height / 2 || dy * 2 > height || dy * 2 < -height) {
+            int width = max_i(r, c.x + c.w) - min_i(l, c.x);
+            // Combining long chat messages can splice a handle onto a name.
+            // Keep the original groups if the joined row would need splitting.
+            int prefix = min_i(r - l, c.w) <= 2 * height;
+            if ((!prefix && width >= 10 * max_i(b - t, c.h)) || gap > height / 2 ||
+                dy * 2 > height || dy * 2 < -height) {
                 k++;
                 continue;
             }

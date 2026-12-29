@@ -321,6 +321,10 @@ int main(void)
         {"+49 (0) 00/0001234", SV_PHONE}, {"000123456", SV_PHONE},
         {"14-07-2030", 0}, {"2026.01.01   20:05", 0}, {"14.07.2030 20:05", 0},
         {"2026.01.0120:05", 0}, {"14.07.203020:05", 0},
+        {"chat:123456789(", 0}, {"1234567x", 0}, {"12345678abc", 0},
+        {"123 4567- live", 0}, {"1 ms  02 34.567890", 0},
+        {"guest2025communityplayer", 0}, {"stream2025_monthly_example", SV_KEYS},
+        {"demo20stream25placeholder", SV_KEYS},
         {"203.113.100.220", SV_IP}, {"ABC1234567890", 0}, {"1 234 567", 0},
         {"0000 0000 0000 0000", SV_NUMBERS}, {"ima polzovatela", SV_IDENTITY},
         {"CPU 37% GPU 40%", 0}, {"LIVE 18:45", 0}, {"2030-07-14", 0},
@@ -365,6 +369,12 @@ int main(void)
     sv_lines(&page, SV_PHONE);
     CHECK(page.count == 2 && page.current[0].crop.x < 20 && page.current[0].crop.w > 176);
     CHECK(page.current[1].crop.x > 230);
+    for (int y = 90; y < 102; y++) {
+        for (int x = 20; x < 166; x++) page.scores[y * SV_DOC_W + x] = .98f;
+        for (int x = 182; x < 325; x++) page.scores[y * SV_DOC_W + x] = .98f;
+    }
+    sv_lines(&page, SV_PRIVATE);
+    CHECK(page.count == 2 && page.current[0].group != page.current[1].group);
     for (int y = 90; y < 102; y++)
         for (int x = 20; x < 170; x++) page.scores[y * SV_DOC_W + x] = .98f;
     sv_lines(&page, SV_ALL_TEXT);

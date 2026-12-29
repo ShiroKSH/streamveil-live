@@ -296,7 +296,15 @@ static int wildlife(const Veil *v, const Crop *c)
     if (c->art >= 1.f) return 0;
     float score = sv_fauna[SV_CLASSES];
     for (int i = 0; i < SV_CLASSES; i++) score += sv_fauna[i] * v->logits[i];
-    return score * sv_fauna_unit > 0.f;
+    score *= sv_fauna_unit;
+    if (score > 0.f) return 1;
+    if (score <= sv_fauna_confirm) return 0;
+    // ImageNet classes 0 through 397 cover animals. Only accept weaker
+    // evidence when a species also clearly outranks the surrounding objects.
+    float species = -1000.f, object = -1000.f;
+    for (int i = 0; i < 398; i++) species = high(species, v->logits[i]);
+    for (int i = 398; i < SV_CLASSES; i++) object = high(object, v->logits[i]);
+    return species > 5.f && species > object + 4.f;
 }
 
 void sv_classify(Veil *v, int index)

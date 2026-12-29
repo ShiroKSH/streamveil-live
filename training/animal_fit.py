@@ -100,6 +100,13 @@ def main():
     raw = save_header(args.out, chosen['weights'], float(chosen['threshold']), 'fauna')
     print('Selected epoch', int(chosen['epoch']))
     print('val', selection(val, raw, 0.)[1], flush=True)
+    x, groups = val
+    score = x @ raw[:-1] + raw[-1]
+    animal = x[:, :398].max(1)
+    margin = animal - x[:, 398:].max(1)
+    confirmed = (animal > 5) & (margin > 4) & (score > 2. - float(chosen['threshold']))
+    decisions = (score > 0) | confirmed
+    print('With species confirmation', [int(decisions[groups==i].sum()) for i in range(6)])
 
 
 if __name__ == '__main__':

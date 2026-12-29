@@ -126,7 +126,7 @@ static int address(const char *s, int n)
 static int numbers(const char *s, int n, int mode)
 {
     for (int i = 0; i < n;) {
-        int plus = s[i] == '+';
+        int start = i, plus = s[i] == '+';
         if (!plus && !digit(s[i])) { ++i; continue; }
         int attached = !plus && i && (alpha(s[i-1]) || (s[i-1] >= 'A' && s[i-1] <= 'Z'));
         i += plus;
@@ -148,6 +148,15 @@ static int numbers(const char *s, int n, int mode)
             ++i;
         }
         if (attached || digits < 6 || (!plus && dots == 3 && groups == 4)) continue;
+        // A short local number has no dialling prefix. Require a standalone
+        // value so that counters embedded in chat and usernames stay readable.
+        if (!plus && digits < 10) {
+            int whole = 1;
+            for (int j = 0; j < start; ++j) whole &= s[j] == ' ' || s[j] == '(';
+            for (int j = i; j < n; ++j) whole &= s[j] == ' ' || s[j] == ')';
+            if (!whole) continue;
+        }
+        if (!plus && dots && (groups < 3 || size[0] > 4 || size[1] > 4 || size[2] > 4)) continue;
         // The space before a clock can disappear in small date stamps.
         if (!plus && i < n && s[i] == ':' && digits <= 10 && size[1] == 2) {
             int date = (size[0] == 4 && size[2] == 2) || (size[0] == 2 && size[2] == 4);
@@ -175,7 +184,7 @@ int sv_sensitive(const char *s, int length, int mode)
     char key[SV_STEPS + 1], compact[SV_STEPS + 1];
     unsigned char space[SV_STEPS];
     int letters = 0, n = 0, stars = 0;
-    int big = 0, big_digits = 0, big_alpha = 0, opaque = 0;
+    int big = 0, big_digits = 0, big_alpha = 0, digit_runs = 0, opaque = 0;
     for (int i = 0; i < length; ++i) {
         char c = s[i];
         if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
@@ -190,8 +199,11 @@ int sv_sensitive(const char *s, int length, int mode)
             big++;
             big_digits += digit(c);
             big_alpha += alpha(c);
-            if (big >= 24 && big_alpha >= 9 && big_digits >= 4) opaque = 1;
-        } else big = big_digits = big_alpha = 0;
+            if (digit(c) && (!i || !digit(s[i-1]))) digit_runs++;
+            // A word with one year in the middle is common in usernames.
+            if (big >= 24 && big_alpha >= 9 && big_digits >= 4 &&
+                (digit_runs > 1 || big_digits > 4 || big >= 30 || big > big_alpha + big_digits)) opaque = 1;
+        } else big = big_digits = big_alpha = digit_runs = 0;
     }
     key[letters] = compact[n] = 0;
     int label = field(key, mode);
