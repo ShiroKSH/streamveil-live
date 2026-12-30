@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "StreamVeil Live",
   "description": "Для стримов на Twitch. Скрывает личные данные, кровь и контент 18+ в отдельном окне. Обработка на видеокарте.",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "minimum_chrome_version": "131",
   "permissions": ["activeTab", "tabCapture"],
   "commands": {

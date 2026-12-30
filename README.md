@@ -6,25 +6,27 @@
 
 StreamVeil Live helps mask private data, blood and adult content in Twitch streams and recordings. Apply it to a whole scene or one source in OBS Studio, or capture a processed Chrome tab in a separate window. Processing stays on your GPU. The filter does not upload frames or log recognized text.
 
-[Watch the OBS and Chrome test, MP4](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Demo.mp4) / [Chrome setup for Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe)
+For interviews, dance videos and Shorts, leave increased sensitivity off. The filter then checks clothing and the surroundings before masking an uncertain detection. See the [evaluation results](docs/quality.md).
+
+[OBS Alt+Tab comparison, 24 s](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-OBS-Test.mp4) / [OBS and Chrome v0.2.4 walkthrough](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Demo.mp4) / [Chrome setup for Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome-Setup.exe)
 
 > This project is in development. Broadcasters are responsible for what they stream and for following platform rules. The filter can miss content. To the extent allowed by law, the developers provide no warranty and accept no liability for its use. See [license sections 15 and 16](LICENSE).
 
-## Download v0.2.4
+## Download v0.2.5
 
 | Package | Output | GPU backend |
 | --- | --- | --- |
-| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
-| [Chrome setup, EXE](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe) | Windows x64 setup assistant in Russian | WebGPU and WebGL 2 |
-| [Chrome extension, ZIP](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome.zip) | Manual setup from a folder | WebGPU and WebGL 2 |
+| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
+| [Chrome setup, EXE](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome-Setup.exe) | Windows x64 setup assistant in Russian | WebGPU and WebGL 2 |
+| [Chrome extension, ZIP](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome.zip) | Manual setup from a folder | WebGPU and WebGL 2 |
 
-All packages include the models. [Release notes](https://github.com/ShiroKSH/streamveil-live/releases/tag/v0.2.4) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/SHA256SUMS.txt)
+All packages include the models. [Release notes](https://github.com/ShiroKSH/streamveil-live/releases/tag/v0.2.5) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/SHA256SUMS.txt)
 
 > Record a short test before going live. OCR can miss small text, a password without a label or a newly revealed key. Keep critical fields off the shared screen or place a fixed solid mask over them.
 
 ## Check before going live
 
-Open the [sample card with fictional values](https://raw.githubusercontent.com/ShiroKSH/streamveil-live/v0.2.4/docs/privacy-test.png) in Chrome or add it as an image in OBS. Turn on the seven privacy categories and QR masking. All seven values and the QR code should disappear. The left column and the recording timecode should stay visible.
+Open the [sample card with fictional values](https://raw.githubusercontent.com/ShiroKSH/streamveil-live/v0.2.5/docs/privacy-test.png) in Chrome or add it as an image in OBS. Turn on the seven privacy categories and QR masking. All seven values and the QR code should disappear. The left column and the recording timecode should stay visible.
 
 | Input | OBS output |
 | --- | --- |
@@ -44,15 +46,17 @@ A scene filter covers its combined video, including layers added later. Other sc
 
 ### Telegram and window switching
 
-OBS covers the entire frame when Telegram or AyuGram is active, visible on a captured display or selected in a visible window capture. It checks executable names and process IDs without inspecting conversations. For a different client, enter its PID from Windows Task Manager. Check the number after restarting the app because Windows can reuse it.
+OBS covers the entire frame when Telegram or AyuGram is visible on a captured display or selected in an active window capture. The cover stays in place for half a second after the chat disappears from the display. It checks executable names and process IDs without inspecting conversations. For a different client, enter its PID from Windows Task Manager. Check the number after restarting the app because Windows can reuse it.
 
-OBS covers the full frame during Alt+Tab, Win+Tab and recognized taskbar previews, then holds the cover for half a second. Turning off “Hide window switching and previews” leaves the separate Telegram and AyuGram setting unchanged. This can expose chat thumbnails. Test with an empty window before going live.
+During Alt+Tab, Win+Tab and recognized taskbar previews, a display capture holds the last checked frame with its masks. After the switcher closes, the filter waits 160 ms and checks a new frame. The output stays black if no checked frame is available. Game and window captures keep updating when the scene has no display capture.
+
+“Hold the frame while switching windows” works independently of Telegram protection. Turning it off can expose chat thumbnails. Test with an empty window before going live.
 
 ## Chrome
 
 The extension has a Russian interface. Tested in Chrome for Testing 151 on Windows. The manifest requires Chrome 131 or later. Hardware WebGPU and WebGL 2 must be available.
 
-1. On Windows x64, run the [setup assistant](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe). It verifies and unpacks the archive. Click the green button to copy the folder path and open Chrome. The EXE is unsigned. For manual setup, extract the ZIP to a permanent folder and open `chrome://extensions`.
+1. On Windows x64, run the [setup assistant](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome-Setup.exe). It verifies and unpacks the archive. Click the green button to copy the folder path and open Chrome. The EXE is unsigned. For manual setup, extract the ZIP to a permanent folder and open `chrome://extensions`.
 2. Enable Developer mode, click Load unpacked, paste the path and select the folder containing `manifest.json`. [Chrome requires this step](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked). Keep the folder on disk. To update an existing ZIP installation, replace the files in the original folder and reload the extension.
 3. Click the extension icon on the tab you want to share. Wait until the new window shows the processed video.
 4. Capture only the StreamVeil Live window on your stream. The original tab stays unfiltered and plays its own audio.

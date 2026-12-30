@@ -6,25 +6,27 @@
 
 StreamVeil Live помогает скрывать личные данные, кровь и контент 18+ на стримах Twitch и в записях. Фильтр OBS Studio работает на сцене или отдельном источнике. Расширение Chrome создаёт отдельное окно с обработанным видео вкладки. Кадры обрабатываются локально на видеокарте.
 
-[Посмотреть тест OBS и Chrome, MP4](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Demo.mp4) / [Помощник Chrome для Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe)
+Для интервью, танцев и Shorts оставьте «Повышенную чувствительность» выключенной. Тогда фильтр дополнительно проверяет одежду и окружение человека перед тем, как закрыть сомнительную область. [Результаты проверки](docs/quality.md) помогут выбрать режим.
+
+[Сравнение Alt+Tab в OBS, 24 с](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-OBS-Test.mp4) / [Обзор OBS и Chrome v0.2.4](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Demo.mp4) / [Помощник Chrome для Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome-Setup.exe)
 
 > Проект в разработке. За содержание эфира и соблюдение правил площадки отвечает автор трансляции. Фильтр может ошибаться. В пределах, допускаемых законом, разработчики не дают гарантий и не несут ответственности за последствия использования. См. [разделы 15 и 16 лицензии](LICENSE).
 
-## Скачать v0.2.4
+## Скачать v0.2.5
 
 | Сборка | Где работает | Видеокарта |
 | --- | --- | --- |
-| [OBS Studio для Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-OBS-Windows-x64.zip) | Фильтр эффектов сцены или источника | DirectML и D3D11 |
-| [Помощник для Chrome, EXE](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe) | Подготовка расширения на Windows x64 | WebGPU и WebGL 2 |
-| [Расширение для Chrome, ZIP](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome.zip) | Установка из папки без помощника | WebGPU и WebGL 2 |
+| [OBS Studio для Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-OBS-Windows-x64.zip) | Фильтр эффектов сцены или источника | DirectML и D3D11 |
+| [Помощник для Chrome, EXE](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome-Setup.exe) | Подготовка расширения на Windows x64 | WebGPU и WebGL 2 |
+| [Расширение для Chrome, ZIP](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome.zip) | Установка из папки без помощника | WebGPU и WebGL 2 |
 
-Модели уже есть в архивах. [Описание выпуска](https://github.com/ShiroKSH/streamveil-live/releases/tag/v0.2.4) и [контрольные суммы SHA-256](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/SHA256SUMS.txt).
+Модели уже есть в архивах. [Описание выпуска](https://github.com/ShiroKSH/streamveil-live/releases/tag/v0.2.5) и [контрольные суммы SHA-256](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/SHA256SUMS.txt).
 
 > До эфира запишите короткую пробу. Мелкий текст, пароли без подписи и непривычные рисунки могут остаться видны. Не показывайте ключ трансляции зрителям. Если поле должно оставаться в кадре, закройте его постоянной заливкой.
 
 ## Проверка перед эфиром
 
-Откройте [карточку с вымышленными данными](https://raw.githubusercontent.com/ShiroKSH/streamveil-live/v0.2.4/docs/privacy-test.png) в Chrome или добавьте её как изображение в OBS. Включите «Выбранные данные» и QR-коды. В обработанном окне должны исчезнуть семь значений и QR-код. Подписи слева и таймкод внизу должны остаться видны.
+Откройте [карточку с вымышленными данными](https://raw.githubusercontent.com/ShiroKSH/streamveil-live/v0.2.5/docs/privacy-test.png) в Chrome или добавьте её как изображение в OBS. Включите «Выбранные данные» и QR-коды. В обработанном окне должны исчезнуть семь значений и QR-код. Подписи слева и таймкод внизу должны остаться видны.
 
 | Исходная карточка | Результат в OBS |
 | --- | --- |
@@ -45,15 +47,17 @@ StreamVeil Live помогает скрывать личные данные, к�
 
 ### Telegram и переключение окон
 
-По умолчанию OBS закрывает весь кадр, если Telegram или AyuGram активен, виден на захваченном мониторе или выбран в видимом источнике захвата окна. Переписка не читается. Для другого клиента задайте «PID другого клиента» в свойствах фильтра. Номер процесса виден в диспетчере задач Windows. Проверьте его после перезапуска клиента, поскольку Windows повторно использует номера.
+По умолчанию OBS закрывает весь кадр, если Telegram или AyuGram виден на захваченном мониторе или выбран в активном источнике захвата окна. После исчезновения чата с монитора заливка держится ещё полсекунды. Переписка не читается. Для другого клиента задайте «PID другого клиента» в свойствах фильтра. Номер процесса виден в диспетчере задач Windows. Проверьте его после перезапуска клиента, поскольку Windows повторно использует номера.
 
-Чёрный экран при Alt+Tab и Win+Tab защищает миниатюры окон. Заливка остаётся ещё полсекунды. Её можно выключить в свойствах фильтра, сняв флажок «Скрывать переключение окон и миниатюры». Отдельная защита Telegram и AyuGram останется включённой, но переписка может попасть в миниатюру. Сначала проверьте переходы на тестовой записи с пустым окном.
+При захвате монитора во время Alt+Tab, Win+Tab и показа миниатюр на панели задач зрители видят последний проверенный кадр с масками. После закрытия переключателя OBS ждёт 160 мс и проверяет новое изображение. Если готового кадра нет, экран остаётся чёрным. Захват отдельного окна или игры продолжается без паузы, если в сцене нет захвата монитора.
+
+Флажок «Удерживать кадр при переключении окон» работает отдельно от защиты Telegram. Без удержания в эфир могут попасть миниатюры переписки. Проверьте переходы на пробной записи с пустым окном.
 
 ## Chrome
 
 Требуется Chrome 131 или новее с аппаратным ускорением. Проверено в Chrome for Testing 151 на Windows.
 
-1. На Windows x64 запустите [помощник](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe). Он проверит архив и распакует расширение в постоянную папку. Нажмите «Скопировать путь и открыть Chrome». Приложение не подписано. Если предпочитаете ZIP, распакуйте его и откройте `chrome://extensions` самостоятельно.
+1. На Windows x64 запустите [помощник](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.5/StreamVeil-Live-0.2.5-Chrome-Setup.exe). Он проверит архив и распакует расширение в постоянную папку. Нажмите «Скопировать путь и открыть Chrome». Приложение не подписано. Если предпочитаете ZIP, распакуйте его и откройте `chrome://extensions` самостоятельно.
 2. Включите «Режим разработчика», нажмите «Загрузить распакованное расширение», вставьте путь и выберите папку с `manifest.json`. [Chrome требует подтверждения](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked). Оставьте папку на диске. При обновлении из ZIP замените файлы в старой папке и перезагрузите расширение.
 3. Откройте нужную вкладку и нажмите значок StreamVeil Live. Дождитесь обработанного видео в новом окне.
 4. В эфир захватывайте только окно StreamVeil Live. В исходной вкладке остаются оригинал и звук.
