@@ -53,7 +53,7 @@ header {
   border-bottom: 1px solid var(--line);
   gap: 20px;
 }
-.brand { font-size: 21px; font-weight: 650; letter-spacing: -.85px }
+.brand { white-space: nowrap; font-size: 21px; font-weight: 650; letter-spacing: -.85px }
 #state {
   font-size: 13px;
   color: var(--muted);
@@ -234,6 +234,10 @@ canvas.selecting { cursor: crosshair; touch-action: none }
   #clean span, .actions #panic svg { display: none }
   .actions { gap: 5px }
   button { padding: 6px 9px; font-size: 13px }
+}
+@media (max-width: 395px) {
+  .brand { font-size: 16px }
+  .brand img { display: none }
 }
 body.clean { background: black; overflow: hidden }
 .clean main, .clean .monitor { display: block; padding: 0 }

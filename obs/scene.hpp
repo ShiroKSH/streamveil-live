@@ -14,7 +14,7 @@ inline bool protect_scene(obs_source_t *scene)
             *static_cast<bool *>(out) = true;
     }, &exists);
     if (exists) return true;
-    auto filter = obs_source_create("streamveil", "StreamVeil", nullptr, nullptr);
+    auto filter = obs_source_create("streamveil", "StreamVeil Live", nullptr, nullptr);
     if (!filter) return false;
     obs_source_filter_add(scene, filter);
     bool attached = obs_filter_get_parent(filter) == scene;

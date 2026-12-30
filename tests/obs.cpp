@@ -3,6 +3,7 @@
 #include <graphics/vec4.h>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <filesystem>
@@ -19,6 +20,9 @@ static std::vector<uint8_t> pixels(W * H * 4);
 static gs_texture_t *texture;
 static gs_texture_t *empty_scene;
 static std::atomic<bool> alternate{false};
+static std::atomic<unsigned> motion{0};
+static std::ofstream recording;
+static unsigned recorded;
 static std::vector<size_t> covered;
 static unsigned masked_frames, clear_frames, mismatched;
 static std::mutex guard;
@@ -33,6 +37,8 @@ static void collect(void *, video_data *frame)
     for (unsigned y = 0; y < H; y++)
         memcpy(last.data() + W * 4 * y, frame->data[0] + y * frame->linesize[0], W * 4);
     for (size_t i = 0; i < last.size(); i += 4) std::swap(last[i], last[i+2]);
+    if (recording.is_open() && recorded < 360 && recorded++ % 2 == 0)
+        recording.write(reinterpret_cast<char *>(last.data()), last.size());
     int peak = 0;
     // All-text mode can remove every bright glyph from a dark interface.
     for (size_t i = 0; i < last.size(); i += 512)
@@ -103,8 +109,16 @@ static void register_pattern()
         auto effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
         static unsigned sequence;
         auto current = alternate && ++sequence % 2 ? empty_scene : texture;
+        const unsigned step = motion.load();
+        if (step) {
+            motion.store(step+1);
+            gs_matrix_push();
+            gs_matrix_translate3f(std::round(52.f * std::sin(step*.035f)),
+                                 std::round(28.f * std::sin(step*.070f)), 0);
+        }
         gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), current);
         while (gs_effect_loop(effect, "Draw")) gs_draw_sprite(current, 0, W, H);
+        if (step) gs_matrix_pop();
     };
     obs_register_source(&s);
 }
@@ -112,7 +126,7 @@ static void register_pattern()
 int main(int argc, char **argv)
 {
     if (argc < 3) {
-        puts("obs_test DIRECTORY OUTPUT_DIRECTORY [FRAME_1280x720.rgba [--alternate|--switches] | --broken]");
+        puts("obs_test DIRECTORY OUTPUT_DIRECTORY [FRAME_1280x720.rgba [--alternate|--switches|--record|--wide] | --broken]");
         return 2;
     }
     bool broken = argc > 3 && std::string(argv[3]) == "--broken";
@@ -162,8 +176,10 @@ int main(int argc, char **argv)
     if (!pattern || !source || !streamveil::protect_scene(source) || !streamveil::protect_scene(source)) return 6;
     auto item = obs_scene_add(scene, pattern);
     if (!item || obs_source_filter_count(source) != 1) return 6;
-    auto filter = obs_source_get_filter_by_name(source, "StreamVeil");
+    auto filter = obs_source_get_filter_by_name(source, "StreamVeil Live");
     if (!filter) return 6;
+    obs_source_set_name(filter, "StreamVeil");
+    if (!streamveil::protect_scene(source) || obs_source_filter_count(source) != 1) return 6;
     auto settings = obs_source_get_settings(filter);
     if (!obs_data_get_bool(settings, "telegram") || !obs_data_get_bool(settings, "switcher")) return 6;
     obs_data_release(settings);
@@ -227,6 +243,7 @@ int main(int argc, char **argv)
                 ok &= light == before;
                 printf("Direct messenger capture, exposed frames %u / 90\n", light - before);
             }
+            output(dest / "messenger.rgba");
             obs_data_set_bool(settings, "telegram", false);
             obs_source_update(filter, settings);
             ok &= wait_for(30, true);
@@ -259,6 +276,24 @@ int main(int argc, char **argv)
                     ok &= wait_for(30, true);
                     output(dest / ("privacy-" + std::to_string(mode) + ".rgba"));
                 }
+            }
+            if (argc > 4 && std::string(argv[4]) == "--record") {
+                obs_data_set_bool(settings, "pin", true);
+                obs_source_update(filter, settings);
+                ok &= wait_for(30, true);
+                output(dest / "pinned.rgba");
+                obs_data_set_bool(settings, "pin", false);
+                obs_source_update(filter, settings);
+                ok &= wait_for(30, true);
+                {
+                    std::lock_guard lock(guard);
+                    recording.open(dest / "motion.rgba", std::ios::binary);
+                    motion.store(1);
+                }
+                ok &= wait_for(360, false);
+                std::lock_guard lock(guard);
+                recording.close();
+                ok &= recorded == 360 && recording.good();
             }
             if (argc > 4 && std::string(argv[4]) == "--alternate") {
                 {

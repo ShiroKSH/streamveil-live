@@ -223,6 +223,6 @@ export function mount(tab) {
     if (ready) clearTimeout(watchdog);
     tick();
   }).catch(() => {
-    fail("Запустите StreamVeil с обычной вкладки. Служебные страницы Chrome и защищённое видео недоступны.");
+    fail("Запустите StreamVeil Live с обычной вкладки. Служебные страницы Chrome и защищённое видео недоступны.");
   });
 }

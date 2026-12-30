@@ -69,7 +69,7 @@ async function start() {
   const device = await ort.env.webgpu.device;
   if (!device || device.adapterInfo?.isFallbackAdapter)
     throw new Error("Missing hardware WebGPU device");
-  device.lost.then(() => failed("Соединение с видеокартой прервано. Откройте StreamVeil заново."));
+  device.lost.then(() => failed("Соединение с видеокартой прервано. Откройте StreamVeil Live заново."));
   self.postMessage({ready: true, device: device.adapterInfo?.vendor || "WebGPU"});
 }
 

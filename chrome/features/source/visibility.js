@@ -12,7 +12,7 @@ export function blockedSite(raw, {telegram, sites, gambling}) {
     if (gambling && casinos.some(matches)) return "Сайт из списка азартных игр Twitch скрыт.";
     return "";
   } catch {
-    return "Нет доступа к адресу. Нажмите значок StreamVeil на исходной вкладке.";
+    return "Нет доступа к адресу. Нажмите значок StreamVeil Live на исходной вкладке.";
   }
 }
 

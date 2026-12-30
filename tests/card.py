@@ -27,7 +27,7 @@ def build(fonts):
         draw.text((x, y), text, font=font, anchor=anchor, fill=color)
         return draw.textbbox((x,y), text, font=font, anchor=anchor)
 
-    label(64, 46, 'StreamVeil', 28, 'segoeuib', lime)
+    label(64, 46, 'StreamVeil Live', 28, 'segoeuib', lime)
     label(1216, 46, '1280 × 720', 21, 'consola', gray, 'rm')
     draw.line((64, 85, 1216, 85), rule)
     controls = [label(64, 140, 'Проверка перед эфиром', 45, 'segoeuib')]
@@ -83,12 +83,40 @@ def verify(page, regions, controls, capture, skip=None):
     print(capture.name, 'verified', len(regions), 'regions and', len(controls), 'labels')
 
 
+def verify_motion(page, regions, path):
+    source = cv2.cvtColor(np.asarray(page), cv2.COLOR_RGB2GRAY)
+    if path.stat().st_size != 180 * 720 * 1280 * 4:
+        raise ValueError('Expected six seconds of 1280 by 720 RGBA at 30 fps')
+    video = np.memmap(path, mode='r', dtype=np.uint8, shape=(180, 720, 1280, 4))
+    positions = set()
+    for frame, pixels in enumerate(video):
+        gray = cv2.cvtColor(pixels, cv2.COLOR_RGBA2GRAY)
+        # Match the title independently of the filter and the OBS output delay.
+        score = cv2.matchTemplate(gray[55:210, :700], source[97:161, 64:540], cv2.TM_CCOEFF_NORMED)
+        _, confidence, _, (x, y) = cv2.minMaxLoc(score)
+        dx, dy = x-64, y+55-97
+        if confidence < .85 or abs(dx) > 54 or abs(dy) > 30:
+            raise ValueError(f'Cannot locate card in frame {frame}')
+        positions.add((dx, dy))
+        for i, (l, t, r, b) in enumerate(regions):
+            ink = source[t:b, l:r] > 110
+            if i+1 == len(regions):
+                ink[:] = True
+            area = pixels[t+dy:b+dy, l+dx:r+dx][ink]
+            if (area[:, :3].max(1) < 20).mean() < .99 or area[:, 3].min() < 254:
+                raise ValueError(f'Visible pixels in frame {frame}, region {i+1}')
+    if len(positions) < 20:
+        raise ValueError('Insufficient motion')
+    print(len(video), 'frames verified at', len(positions), 'positions')
+
+
 if __name__ == '__main__':
     parser = ArgumentParser()
     parser.add_argument('--fonts', type=Path, default=Path('C:/Windows/Fonts'))
     parser.add_argument('--output', type=Path)
     parser.add_argument('--capture', type=Path)
     parser.add_argument('--switches', type=Path, help='OBS --switches output directory')
+    parser.add_argument('--motion', type=Path, help='OBS --record motion.rgba')
     args = parser.parse_args()
     page, regions, controls = build(args.fonts)
     if args.output:
@@ -98,6 +126,8 @@ if __name__ == '__main__':
         args.output.with_suffix('.rgba').write_bytes(page.convert('RGBA').tobytes())
     if args.capture:
         verify(page, regions, controls, args.capture)
+    if args.motion:
+        verify_motion(page, regions, args.motion)
     if args.switches:
         for i, field in enumerate(('password', 'keys', 'ip', 'email', 'phone', 'numbers', 'identity', 'qr')):
             verify(page, regions, controls, args.switches / f'no-{field}.rgba', i)

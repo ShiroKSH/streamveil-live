@@ -677,7 +677,7 @@ void add_scene_command()
 }
 } // namespace
 
-const char *obs_module_name() { return "StreamVeil"; }
+const char *obs_module_name() { return "StreamVeil Live"; }
 const char *obs_module_description() { return tr("Description"); }
 bool obs_module_load()
 {
