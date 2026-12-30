@@ -1,25 +1,30 @@
 <p align="center">
   <img src="docs/streamveil.png" alt="" width="76" height="76">
 </p>
-<h1 align="center">StreamVeil</h1>
+<h1 align="center">StreamVeil Live</h1>
 <p align="center">English / <a href="README.ru.md">Русский</a></p>
 
-StreamVeil masks selected body regions, blood and private text in a live video feed. Use it on a whole scene in OBS Studio or in a separate window for a Chrome tab. Detection and rendering run locally on the GPU. The filter does not upload frames or write recognized text to a log.
+StreamVeil Live helps mask private data, blood and adult content in Twitch streams and recordings. Apply it to a whole scene or one source in OBS Studio, or capture a processed Chrome tab in a separate window. Processing stays on your GPU. The filter does not upload frames or log recognized text.
 
-## Download v0.2.3
+[Watch the OBS and Chrome test, MP4](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Demo.mp4) / [Chrome setup for Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe)
+
+> This project is in development. Broadcasters are responsible for what they stream and for following platform rules. The filter can miss content. To the extent allowed by law, the developers provide no warranty and accept no liability for its use. See [license sections 15 and 16](LICENSE).
+
+## Download v0.2.4
 
 | Package | Output | GPU backend |
 | --- | --- | --- |
-| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.3/StreamVeil-0.2.3-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
-| [Chrome extension](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.3/StreamVeil-0.2.3-Chrome.zip) | Processed view of one tab | WebGPU and WebGL 2 |
+| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
+| [Chrome setup, EXE](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe) | Windows x64 setup assistant in Russian | WebGPU and WebGL 2 |
+| [Chrome extension, ZIP](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome.zip) | Manual setup from a folder | WebGPU and WebGL 2 |
 
-Both downloads include the models. [Release notes](https://github.com/ShiroKSH/streamveil/releases/tag/v0.2.3) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.3/SHA256SUMS.txt)
+All packages include the models. [Release notes](https://github.com/ShiroKSH/streamveil-live/releases/tag/v0.2.4) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/SHA256SUMS.txt)
 
 > Record a short test before going live. OCR can miss small text, a password without a label or a newly revealed key. Keep critical fields off the shared screen or place a fixed solid mask over them.
 
 ## Check before going live
 
-Open the [sample card with fictional values](https://raw.githubusercontent.com/ShiroKSH/streamveil/v0.2.3/docs/privacy-test.png) in Chrome or add it as an image in OBS. Turn on the seven privacy categories and QR masking. All seven values and the QR code should disappear. The left column and the recording timecode should stay visible.
+Open the [sample card with fictional values](https://raw.githubusercontent.com/ShiroKSH/streamveil-live/v0.2.4/docs/privacy-test.png) in Chrome or add it as an image in OBS. Turn on the seven privacy categories and QR masking. All seven values and the QR code should disappear. The left column and the recording timecode should stay visible.
 
 | Input | OBS output |
 | --- | --- |
@@ -31,9 +36,9 @@ Tested with OBS Studio 32.1.2 on Windows x64.
 
 1. Close OBS and unzip the Windows package.
 2. Copy the `streamveil` folder into `%ProgramData%\obs-studio\plugins\`. The plugin should be at `%ProgramData%\obs-studio\plugins\streamveil\bin\64bit\streamveil.dll`, with `data` and `licenses` next to `bin`. Replace the complete plugin folder when updating.
-3. Select the program scene. In Tools choose “StreamVeil, protect current scene”. Repeating the command opens the filters without adding a duplicate. Repeat this step for each scene you broadcast. For a single source, right-click it and add StreamVeil under Filters, Effect Filters.
+3. Select the program scene. In Tools choose “StreamVeil Live, protect current scene”. Repeating the command opens the filters without adding a duplicate. Repeat this step for each scene you broadcast. For a single source, right-click it and add StreamVeil Live under Filters, Effect Filters.
 4. Check the preview and use Refresh status to see the DirectML adapter and analysis time. The frame stays dark until the first check.
-5. Assign a StreamVeil blackout shortcut in Settings, Hotkeys. Test the shortcut, private data settings and transitions before streaming.
+5. Assign a StreamVeil Live blackout shortcut in Settings, Hotkeys. Test the shortcut, private data settings and transitions before streaming.
 
 A scene filter covers its combined video, including layers added later. Other scenes, separate source copies and independent browser windows need their own protection. Avoid filtering both a nested scene and its parent unless you want two passes. To uninstall, remove the filter, close OBS and delete the installed plugin folder.
 
@@ -47,11 +52,11 @@ OBS covers the full frame during Alt+Tab, Win+Tab and recognized taskbar preview
 
 The extension has a Russian interface. Tested in Chrome for Testing 151 on Windows. The manifest requires Chrome 131 or later. Hardware WebGPU and WebGL 2 must be available.
 
-1. Unzip the Chrome package to a folder you can keep.
-2. Open `chrome://extensions`, enable Developer mode, click Load unpacked and select the folder containing `manifest.json`. To update, replace the files and reload the extension.
+1. On Windows x64, run the [setup assistant](https://github.com/ShiroKSH/streamveil-live/releases/download/v0.2.4/StreamVeil-Live-0.2.4-Chrome-Setup.exe). It verifies and unpacks the archive. Click the green button to copy the folder path and open Chrome. The EXE is unsigned. For manual setup, extract the ZIP to a permanent folder and open `chrome://extensions`.
+2. Enable Developer mode, click Load unpacked, paste the path and select the folder containing `manifest.json`. [Chrome requires this step](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked). Keep the folder on disk. To update an existing ZIP installation, replace the files in the original folder and reload the extension.
 3. Click the extension icon on the tab you want to share. Wait until the new window shows the processed video.
-4. Capture only the StreamVeil window on your stream. The original tab stays unfiltered and plays its own audio.
-5. Press `F` for video only, `Esc` for controls and Space in video-only mode for blackout. Assign a shortcut at `chrome://extensions/shortcuts` to cover all StreamVeil windows. Repeating that shortcut keeps them covered.
+4. Capture only the StreamVeil Live window on your stream. The original tab stays unfiltered and plays its own audio.
+5. Press `F` for video only, `Esc` for controls and Space in video-only mode for blackout. Assign a shortcut at `chrome://extensions/shortcuts` to cover all StreamVeil Live windows. Repeating that shortcut keeps them covered.
 
 Tab capture starts on demand. Protected video and internal browser pages may be unavailable. The extension stores switches, style, numeric settings and fixed area coordinates in local extension storage. Close the preview to stop capture.
 
@@ -78,15 +83,19 @@ Defaults are 28% detection threshold, 30% padding and 20 px effect radius. Lower
 
 ## What was measured
 
-The phone filter covered 930 of 936 Russian-format examples on six held-out fonts, up from 854. It also covered 1,004 of 1,008 international examples. These were synthetic values. Partial input and small text can remain visible.
+The filter masked 5,040 of 5,040 synthetic phone examples across 12 fonts, including 2,520 at 12, 14 and 16 pixels. Partial input, compression and motion can still expose digits.
+
+After training on 10,000 photo variants, false masks on 556 food and clothing test variants fell from 17 to 0. Three errors remained on 390 other object examples.
 
 In a 3440 × 1440 OBS test, the filter covered 12 addresses with ports and kept both rows of icons visible. Three toolbar samples were tested at 374 combinations of position and scale with no false masks. All-text mode still covers anything identified as text.
 
 See [evaluation by version](docs/quality.md) and [Twitch restrictions](docs/twitch.md). Twitch prohibits browsing pornographic sites on stream even with a filter.
 
-StreamVeil cannot guarantee compliance with [Twitch Community Guidelines](https://safety.twitch.tv/s/article/Community-Guidelines?language=en_US). It does not interpret speech, age or the context of a broadcast. Buffering adds video latency and busy GPUs may skip incoming frames. An active filter blocks output on processing failure. If OBS cannot load the plugin or the filter is disabled, that source is unprotected.
+StreamVeil Live cannot guarantee compliance with [Twitch Community Guidelines](https://safety.twitch.tv/s/article/Community-Guidelines?language=en_US). It does not interpret speech, age or the context of a broadcast. Buffering adds video latency and busy GPUs may skip incoming frames. An active filter blocks output on processing failure. If OBS cannot load the plugin or the filter is disabled, that source is unprotected.
 
 ## Development
+
+[Pull requests](https://github.com/ShiroKSH/streamveil-live/pulls) with a fix and a regression test are welcome. For [bug reports](https://github.com/ShiroKSH/streamveil-live/issues), include the version, GPU, settings and steps to reproduce. Use fictional examples. Keep private data, chats and explicit material out of public reports.
 
 - [Build, test and package](docs/build.md) in Russian
 - [Detection pipeline and evaluation](docs/quality.md) in Russian
