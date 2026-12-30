@@ -68,6 +68,8 @@ python tests/card.py --capture build/card-output/blur.rgba --switches build/card
 
 Создайте тестовый кадр командой `python tests/browserbar.py --output build/wide.rgba`. В примере запуска `obs_test.exe` задайте выходную папку `"$root/build/wide-output"` и добавьте аргументы `"$root/build/wide.rgba" --wide`. Вернувшись в корень проекта, запустите `python tests/browserbar.py --verify build/wide-output`. Проверка сравнит результат с отключённой проверкой мелкого текста и три варианта эффекта при включённой проверке.
 
+Для светлой темы повторите проверку с параметром `--suggestions` в обеих командах Python. Используйте отдельные пути для нового кадра и результатов. Тест проверит 12 адресов с портами, сохранность подписей и отсутствие заливки на двух рядах значков.
+
 Для проверки таблицы кодов нужен [PhoneNumberMetadata.xml из libphonenumber v9.0.46](https://raw.githubusercontent.com/google/libphonenumber/v9.0.46/resources/PhoneNumberMetadata.xml). Сохраните его в `build`. Скрипт проверит SHA-256 перед разбором. Все значения для проверки OCR синтетические.
 
 ```powershell
@@ -118,4 +120,4 @@ python tests/benchmark.py corpus $cache fauna neutral pigs pets art-control anim
 python tools/package.py
 ```
 
-Упаковка проверяет список файлов, совпадение исходников Chrome с собранной папкой, хеши моделей и целостность ZIP. В `dist` появятся оба архива и `SHA256SUMS.txt`. Сверить хеш скачанного файла можно командой `Get-FileHash -Algorithm SHA256 .\StreamVeil-0.2.2-Chrome.zip`.
+Упаковка проверяет список файлов, совпадение исходников Chrome с собранной папкой, хеши моделей и целостность ZIP. В `dist` появятся оба архива и `SHA256SUMS.txt`. Сверить хеш скачанного файла можно командой `Get-FileHash -Algorithm SHA256 .\StreamVeil-0.2.3-Chrome.zip`.

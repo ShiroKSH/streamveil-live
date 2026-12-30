@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(streamveil VERSION 0.2.2 LANGUAGES C CXX)
+project(streamveil VERSION 0.2.3 LANGUAGES C CXX)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Use a Visual Studio x64 developer prompt")
 endif()

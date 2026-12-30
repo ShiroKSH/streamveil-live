@@ -6,20 +6,20 @@
 
 StreamVeil masks selected body regions, blood and private text in a live video feed. Use it on a whole scene in OBS Studio or in a separate window for a Chrome tab. Detection and rendering run locally on the GPU. The filter does not upload frames or write recognized text to a log.
 
-## Download v0.2.2
+## Download v0.2.3
 
 | Package | Output | GPU backend |
 | --- | --- | --- |
-| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.2/StreamVeil-0.2.2-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
-| [Chrome extension](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.2/StreamVeil-0.2.2-Chrome.zip) | Processed view of one tab | WebGPU and WebGL 2 |
+| [OBS Studio for Windows x64](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.3/StreamVeil-0.2.3-OBS-Windows-x64.zip) | Filter on a scene or source | DirectML and D3D11 |
+| [Chrome extension](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.3/StreamVeil-0.2.3-Chrome.zip) | Processed view of one tab | WebGPU and WebGL 2 |
 
-Both downloads include the models. [Release notes](https://github.com/ShiroKSH/streamveil/releases/tag/v0.2.2) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.2/SHA256SUMS.txt)
+Both downloads include the models. [Release notes](https://github.com/ShiroKSH/streamveil/releases/tag/v0.2.3) and [SHA-256 checksums](https://github.com/ShiroKSH/streamveil/releases/download/v0.2.3/SHA256SUMS.txt)
 
 > Record a short test before going live. OCR can miss small text, a password without a label or a newly revealed key. Keep critical fields off the shared screen or place a fixed solid mask over them.
 
 ## Check before going live
 
-Open the [sample card with fictional values](https://raw.githubusercontent.com/ShiroKSH/streamveil/v0.2.2/docs/privacy-test.png) in Chrome or add it as an image in OBS. Turn on the seven privacy categories and QR masking. All seven values and the QR code should disappear. The left column and the recording timecode should stay visible.
+Open the [sample card with fictional values](https://raw.githubusercontent.com/ShiroKSH/streamveil/v0.2.3/docs/privacy-test.png) in Chrome or add it as an image in OBS. Turn on the seven privacy categories and QR masking. All seven values and the QR code should disappear. The left column and the recording timecode should stay visible.
 
 | Input | OBS output |
 | --- | --- |
@@ -41,7 +41,7 @@ A scene filter covers its combined video, including layers added later. Other sc
 
 OBS covers the entire frame when Telegram or AyuGram is active, visible on a captured display or selected in a visible window capture. It checks executable names and process IDs without inspecting conversations. For a different client, enter its PID from Windows Task Manager. Check the number after restarting the app because Windows can reuse it.
 
-An independent switch covers Alt+Tab, Win+Tab and recognized taskbar previews, with a half-second hold. Test the switcher with an empty window before going live. Browser messengers, third-party notifications and custom switchers can escape detection.
+OBS covers the full frame during Alt+Tab, Win+Tab and recognized taskbar previews, then holds the cover for half a second. Turning off “Hide window switching and previews” leaves the separate Telegram and AyuGram setting unchanged. This can expose chat thumbnails. Test with an empty window before going live.
 
 ## Chrome
 
@@ -63,9 +63,9 @@ Under “Приватные вкладки”, enable separate checks for Telegr
 | --- | --- |
 | Зоны тела | Toggle breasts, nipples, female or male genitals, buttocks, male chest and clothing individually. Male chest is off by default. Normal mode requires nearby exposure for clothing. Higher sensitivity can also affect ordinary shirts. |
 | Кровь | Toggle localized blood detection. The optional whole-frame graphic violence check also stops when this is off. |
-| Проверять галереи и плееры | Check the page and embedded media even when the detector finds a local region. Maintain coverage through short gaps in motion. Requires the sexual scene check and all five primary regions. |
+| Проверять галереи и плееры | Check embedded media and monochrome illustrations inside smaller windows. Maintain coverage through short gaps in motion. Requires the sexual scene check and all five primary regions. |
 | Приватные вкладки | Cover recognized sites in full. OBS uses visible hostnames and page titles near the top of the frame. Adult and gambling site checks are independent. |
-| Мелкий текст вверху кадра | Run a second pass over the top of frames wider than 1366 pixels. This costs additional GPU time. |
+| Мелкий текст вверху кадра | Run a second pass over suggestions at the top of frames wider than 1366 pixels. Keep IP masking on for addresses with ports. This costs additional GPU time. |
 | Личные данные | Select passwords and codes, stream keys and tokens, IP addresses, email, phones, long and card numbers, or labeled identity fields. All detected text and off are separate modes. |
 | Номера телефонов | Covers patterns such as Russian +7 and 8 prefixes, local numbers and international numbers starting with a plus. Spaces, parentheses and hyphens are supported. Short numbers can be ambiguous. |
 | QR-коды | Works independently of text recognition without decoding the contents. Donation codes are hidden by default. To show one, disable QR masking or add it above a filtered source. |
@@ -80,7 +80,7 @@ Defaults are 28% detection threshold, 30% padding and 20 px effect radius. Lower
 
 The phone filter covered 930 of 936 Russian-format examples on six held-out fonts, up from 854. It also covered 1,004 of 1,008 international examples. These were synthetic values. Partial input and small text can remain visible.
 
-In a 3440 × 1440 OBS scene the extra text pass covered all 18 test values, up from 2 with that option off. Visual checks left 45 pig photos clear in three layouts each. Clothing and swimwear can still trigger false alarms.
+In a 3440 × 1440 OBS test, the filter covered 12 addresses with ports and kept both rows of icons visible. Three toolbar samples were tested at 374 combinations of position and scale with no false masks. All-text mode still covers anything identified as text.
 
 See [evaluation by version](docs/quality.md) and [Twitch restrictions](docs/twitch.md). Twitch prohibits browsing pornographic sites on stream even with a filter.
 
