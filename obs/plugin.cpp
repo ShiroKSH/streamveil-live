@@ -240,8 +240,10 @@ struct Filter {
     std::atomic<bool> panic{false};
     obs_hotkey_id hotkey = OBS_INVALID_HOTKEY_ID;
     bool processed = false, hidden = false;
+    bool holding = false;
+    Clock::time_point resume_until{};
     WindowGuard guard;
-    std::atomic<bool> guarded{false};
+    std::atomic<GuardAction> guarded{GuardAction::Live};
     std::atomic<bool> error{false};
     int width = 0, height = 0, running = -1;
     unsigned generation = 1;
@@ -333,6 +335,7 @@ struct Filter {
             running = -1;
             if (result.generation == generation) {
                 visible = result;
+                resume_until = {};
                 if ((visible.count || visible.locks.count) && !upload_mask()) return false;
             }
         }
@@ -367,7 +370,9 @@ struct Filter {
 
     bool present()
     {
-        if (visible.slot < 0 || Clock::now() - visible.sampled > std::chrono::milliseconds(750)) return false;
+        if (visible.slot < 0) return false;
+        const auto now = Clock::now();
+        if (!holding && now >= resume_until && now - visible.sampled > std::chrono::milliseconds(750)) return false;
         auto tex = gs_texrender_get_texture(g.slots[visible.slot]);
         if (!tex) return false;
         if (!visible.count && !visible.locks.count) {
@@ -421,22 +426,35 @@ struct Filter {
         }
         if (!processed || active.windows != opts.windows) {
             guard.begin(opts.windows);
-            if (opts.windows.telegram) {
+            if (opts.windows.telegram || opts.windows.switcher) {
                 inspect_source(nullptr, parent, &guard);
                 obs_source_enum_active_tree(parent, inspect_source, &guard);
             }
-            guarded = guard.blocked();
+            guarded = guard.action();
         }
-        bool dark = panic.load() || guarded.load();
+        const GuardAction action = guarded.load();
+        const bool dark = panic.load() || action == GuardAction::Block;
+        const bool hold = !dark && action == GuardAction::Hold;
         if (width != w || height != h || active != opts || hidden != dark) {
             ++generation;
             visible = staged = {};
+            resume_until = {};
             width = w;
             height = h;
             hidden = dark;
             active = opts;
             header = sv_header(w, h, active.fine ? active.privacy : 0);
+        } else if (hold != holding) {
+            // Discard queued work across a switch. Keep the approved texture
+            // paired with its existing masks until the first new result.
+            ++generation;
+            staged = {};
+            const auto now = Clock::now();
+            if (hold && now >= resume_until && now - visible.sampled > std::chrono::milliseconds(750))
+                visible = {};
+            resume_until = hold ? Clock::time_point{} : now + std::chrono::milliseconds(350);
         }
+        holding = hold;
         if (dark || !g.valid || error || analyzer.failed() || w > 8192 || h > 8192) {
             processed = true;
             blackout(w, h);
@@ -448,7 +466,7 @@ struct Filter {
             processed = true;
             gs_blend_state_push();
             gs_blend_function(GS_BLEND_ONE, GS_BLEND_ZERO);
-            error = !advance(target, parent);
+            if (!holding) error = !advance(target, parent);
             gs_blend_state_pop();
             if (error) blog(LOG_ERROR, "[StreamVeil] GPU transfer failed, output blocked");
         }
@@ -559,7 +577,7 @@ std::string status_text(void *ptr)
     if (!ptr) return tr("Loading");
     auto &f = static_cast<Source *>(ptr)->filter;
     if (!f || !f->g.valid || f->error) return tr("Error");
-    if (f->guarded && !f->analyzer.failed()) return tr("Protected");
+    if (f->guarded.load() != GuardAction::Live && !f->analyzer.failed()) return tr("Protected");
     return f->analyzer.status();
 }
 

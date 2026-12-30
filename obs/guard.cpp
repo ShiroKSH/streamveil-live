@@ -30,10 +30,10 @@ bool switch_keys(bool tab, bool alt, bool win)
     return tab && (alt || win);
 }
 
-bool Curtain::update(bool enabled, bool triggered, uint64_t now)
+bool Curtain::update(bool enabled, bool triggered, uint64_t now, uint64_t duration)
 {
     if (!enabled) until = 0;
-    else if (triggered) until = now + 500;
+    else if (triggered) until = now + duration;
     return until > now;
 }
 
@@ -121,7 +121,7 @@ static BOOL CALLBACK find_monitor(HMONITOR monitor, HDC, LPRECT rect, LPARAM dat
 
 void WindowGuard::capture_desktop(const char *device)
 {
-    if (!opts.telegram || direct) return;
+    if ((!opts.telegram && !opts.switcher) || direct) return;
     if (!desktop) desktop = CreateRectRgn(0, 0, 0, 0);
     if (!desktop) { direct = true; return; }
     RECT area{};
@@ -152,7 +152,7 @@ bool WindowGuard::inspect(HWND window)
 {
     if (!IsWindowVisible(window) || IsIconic(window)) return true;
     RECT rect{};
-    if (!GetWindowRect(window, &rect) || IsRectEmpty(&rect)) return true;
+    if (!GetWindowRect(window, &rect) || IsRectEmpty(&rect) || !RectInRegion(desktop, &rect)) return true;
     DWORD cloaked = 0;
     if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked)
         return true;
@@ -163,24 +163,24 @@ bool WindowGuard::inspect(HWND window)
             return false;
         }
     }
-    if (!desktop || !opts.telegram || !RectInRegion(desktop, &rect)) return true;
     RECT bounds;
     if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &bounds, sizeof(bounds))))
         rect = bounds;
     if (!RectInRegion(desktop, &rect)) return true;
-    if (matches(window)) {
+    if (opts.telegram && matches(window)) {
         visible = true;
         return false;
     }
-    // Walk front to back. A fully obscured chat must not interrupt a game.
+    // Walk front to back. Fully obscured chats and shell previews are invisible.
     LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
     if (style & (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP)) return true;
     auto area = CreateRectRgnIndirect(&rect);
     if (area) {
         if (GetWindowRgn(window, area) == ERROR) SetRectRgn(area, rect.left, rect.top, rect.right, rect.bottom);
         else OffsetRgn(area, rect.left, rect.top);
-        CombineRgn(desktop, desktop, area, RGN_DIFF);
+        const int remaining = CombineRgn(desktop, desktop, area, RGN_DIFF);
         DeleteObject(area);
+        if (remaining == NULLREGION) return false;
     }
     return true;
 }
@@ -190,20 +190,19 @@ BOOL CALLBACK WindowGuard::visit(HWND window, LPARAM data)
     return reinterpret_cast<WindowGuard *>(data)->inspect(window);
 }
 
-bool WindowGuard::blocked()
+GuardAction WindowGuard::action()
 {
-    HWND foreground = GetForegroundWindow();
-    if (opts.switcher) {
+    // The shell switcher and unrelated foreground windows aren't part of
+    // window, game, or camera capture. Only display capture sees the shell.
+    const bool screen = count > 0;
+    if (screen && opts.switcher) {
         auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
-        wchar_t name[96]{};
-        task_view = switch_keys(down(VK_TAB), down(VK_MENU), down(VK_LWIN) || down(VK_RWIN)) ||
-            (foreground && GetClassNameW(foreground, name, int(std::size(name))) && switcher_class(name));
+        task_view = switch_keys(down(VK_TAB), down(VK_MENU), down(VK_LWIN) || down(VK_RWIN));
     }
-    if (opts.telegram && !direct) direct = matches(foreground);
-    if (!direct && !task_view && (opts.switcher || (opts.telegram && count)))
-        EnumWindows(visit, reinterpret_cast<LPARAM>(this));
-    bool app = telegram.update(opts.telegram, direct || visible, now);
-    bool preview = switcher.update(opts.switcher, task_view, now);
-    return app || preview;
+    if (screen && !direct && !task_view) EnumWindows(visit, reinterpret_cast<LPARAM>(this));
+    const bool app = telegram.update(opts.telegram && screen, visible, now);
+    const bool preview = switcher.update(opts.switcher && screen, task_view, now, 160);
+    if (direct || app) return GuardAction::Block;
+    return preview ? GuardAction::Hold : GuardAction::Live;
 }
 }

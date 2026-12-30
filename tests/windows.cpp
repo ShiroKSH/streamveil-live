@@ -31,18 +31,24 @@ int main(int argc, char **argv)
     CHECK(c.update(true, true, 511));
     CHECK(!c.update(false, true, 512));
     CHECK(!c.update(true, false, 513));
+    CHECK(c.update(true, true, 600, 160));
+    CHECK(c.update(true, false, 759, 160));
+    CHECK(!c.update(true, false, 760, 160));
     WindowGuard guard;
     guard.begin({true, false, 0});
     guard.capture_window("demo:class:AyuGram.exe");
-    CHECK(guard.blocked());
+    CHECK(guard.action() == GuardAction::Block);
     guard.begin({false, false, 0});
     guard.capture_window("Telegram.exe:demo:AyuGram.exe");
-    CHECK(!guard.blocked());
+    CHECK(guard.action() == GuardAction::Live);
     guard.begin({true, false, GetCurrentProcessId()});
     guard.capture_window("demo:class:window_test.exe");
-    CHECK(guard.blocked());
+    CHECK(guard.action() == GuardAction::Block);
+    guard.begin({true, true, 0});
+    guard.capture_window("AyuGram.exe:demo:chrome.exe");
+    CHECK(guard.action() == GuardAction::Live);
     if (argc == 2 && !strcmp(argv[1], "--preview")) {
-        // Exercise the real EnumWindows path outside the visible desktop, without switching apps.
+        // A shell preview outside the captured display must not interrupt playback.
         WNDCLASSW cls{};
         cls.lpfnWndProc = DefWindowProcW;
         cls.hInstance = GetModuleHandleW(nullptr);
@@ -53,15 +59,47 @@ int main(int argc, char **argv)
             GetSystemMetrics(SM_YVIRTUALSCREEN)-120, 64, 64, nullptr, nullptr, cls.hInstance, nullptr);
         CHECK(preview);
         guard.begin({false, true, 0});
-        CHECK(!guard.blocked());
+        guard.capture_desktop("");
+        CHECK(guard.action() == GuardAction::Live);
         ShowWindow(preview, SW_SHOWNOACTIVATE);
         guard.begin({false, true, 0});
-        CHECK(guard.blocked());
+        guard.capture_desktop("");
+        CHECK(guard.action() == GuardAction::Live);
+        CHECK(SetWindowPos(preview, HWND_TOPMOST, 8, 8, 16, 16, SWP_NOACTIVATE | SWP_SHOWWINDOW));
+        guard.begin({true, true, 0});
+        guard.capture_window("game:class:game.exe");
+        CHECK(guard.action() == GuardAction::Live);
+        WindowGuard selected;
+        selected.begin({true, false, GetCurrentProcessId()});
+        selected.capture_desktop("");
+        CHECK(selected.action() == GuardAction::Block);
+        selected.begin({true, true, GetCurrentProcessId()});
+        selected.capture_window("game:class:game.exe");
+        CHECK(selected.action() == GuardAction::Live);
+        HWND cover = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+            L"STATIC", L"", WS_POPUP, 2, 2, 36, 36, nullptr, nullptr, cls.hInstance, nullptr);
+        CHECK(cover);
+        CHECK(SetWindowPos(cover, HWND_TOPMOST, 2, 2, 36, 36, SWP_NOACTIVATE | SWP_SHOWWINDOW));
+        guard.begin({false, true, 0});
+        guard.capture_desktop("");
+        CHECK(guard.action() == GuardAction::Live);
+        CHECK(DestroyWindow(cover));
+        guard.begin({false, true, 0});
+        guard.capture_desktop("");
+        CHECK(guard.action() == GuardAction::Hold);
+        guard.begin({true, true, 0});
+        guard.capture_desktop("");
+        guard.capture_window("demo:class:AyuGram.exe");
+        CHECK(guard.action() == GuardAction::Block);
         CHECK(DestroyWindow(preview));
         guard.begin({false, true, 0});
-        CHECK(guard.blocked());
+        guard.capture_desktop("");
+        CHECK(guard.action() == GuardAction::Hold);
+        guard.begin({false, true, 0});
+        CHECK(guard.action() == GuardAction::Live);
         guard.begin({false, false, 0});
-        CHECK(!guard.blocked());
+        guard.capture_desktop("");
+        CHECK(guard.action() == GuardAction::Live);
         CHECK(UnregisterClassW(cls.lpszClassName, cls.hInstance));
         puts("System preview detected, held and cleared");
     }
@@ -70,18 +108,19 @@ int main(int argc, char **argv)
         WindowGuard clients, previews, displays;
         clients.begin({true, false, 0});
         previews.begin({false, true, 0});
+        previews.capture_desktop(monitor);
         displays.begin({true, false, 0});
         displays.capture_desktop(monitor);
-        printf("Foreground client %d, display guard %d, switcher %d\n",
-               clients.blocked(), displays.blocked(), previews.blocked());
+        printf("No display %d, display guard %d, switcher %d\n",
+               int(clients.action()), int(displays.action()), int(previews.action()));
         guard.begin({false, false, 0});
-        guard.blocked();
+        guard.action();
         int hidden = 0;
         auto start = std::chrono::steady_clock::now();
         for (int i = 0; i < 180; i++) {
             guard.begin({});
             guard.capture_desktop(monitor);
-            hidden += guard.blocked();
+            hidden += guard.action() != GuardAction::Live;
         }
         auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start);
         printf("Average check %.3f ms, blocked %d / 180\n", elapsed.count()/180, hidden);

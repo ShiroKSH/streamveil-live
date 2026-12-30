@@ -16,8 +16,10 @@ bool messenger_pid(DWORD pid);
 
 struct Curtain {
     uint64_t until = 0;
-    bool update(bool enabled, bool triggered, uint64_t now);
+    bool update(bool enabled, bool triggered, uint64_t now, uint64_t duration = 500);
 };
+
+enum class GuardAction { Live, Hold, Block };
 
 class WindowGuard {
     struct Entry {
@@ -50,6 +52,6 @@ public:
     void begin(WindowOptions settings);
     void capture_window(const char *obs_window);
     void capture_desktop(const char *device);
-    bool blocked();
+    GuardAction action();
 };
 }

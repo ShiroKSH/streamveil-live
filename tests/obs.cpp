@@ -12,6 +12,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <windows.h>
 
 using namespace std::chrono_literals;
 namespace fs = std::filesystem;
@@ -20,6 +21,9 @@ static std::vector<uint8_t> pixels(W * H * 4);
 static gs_texture_t *texture;
 static gs_texture_t *empty_scene;
 static std::atomic<bool> alternate{false};
+static std::atomic<bool> blank_source{false};
+static bool checking_switch = false, expect_hold = false;
+static unsigned bad_switch = 0, dark_switch = 0, switch_frames = 0;
 static std::atomic<unsigned> motion{0};
 static std::ofstream recording;
 static unsigned recorded;
@@ -37,6 +41,12 @@ static void collect(void *, video_data *frame)
     for (unsigned y = 0; y < H; y++)
         memcpy(last.data() + W * 4 * y, frame->data[0] + y * frame->linesize[0], W * 4);
     for (size_t i = 0; i < last.size(); i += 4) std::swap(last[i], last[i+2]);
+    if (checking_switch) {
+        ++switch_frames;
+        const size_t middle = (W/2)*4;
+        if (last[middle] < 20) ++dark_switch;
+        if (last[0] > 22 || (expect_hold && last[middle+1] > 90)) ++bad_switch;
+    }
     if (recording.is_open() && recorded < 360 && recorded++ % 2 == 0)
         recording.write(reinterpret_cast<char *>(last.data()), last.size());
     int peak = 0;
@@ -80,10 +90,63 @@ static void output(const fs::path &path)
         throw std::runtime_error("Cannot write test frame");
 }
 
-static void register_pattern()
+static bool check_switch(obs_source_t *filter, obs_data_t *settings, bool display)
+{
+    WNDCLASSW cls{};
+    cls.lpfnWndProc = DefWindowProcW;
+    cls.hInstance = GetModuleHandleW(nullptr);
+    cls.lpszClassName = L"TaskSwitcherWnd";
+    if (!RegisterClassW(&cls)) return false;
+    HWND preview = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+        cls.lpszClassName, L"", WS_POPUP, 10, 10, 16, 16, nullptr, nullptr, cls.hInstance, nullptr);
+    if (!preview) return false;
+    obs_data_set_int(settings, "privacy", 0);
+    obs_data_set_bool(settings, "pin", true);
+    obs_data_set_bool(settings, "switcher", true);
+    obs_source_update(filter, settings);
+    bool ok = wait_for(30, true);
+    {
+        std::lock_guard lock(guard);
+        checking_switch = true;
+        expect_hold = display;
+    }
+    ShowWindow(preview, SW_SHOWNOACTIVATE);
+    ok &= wait_for(12, false);
+    blank_source = true;
+    // Keep the mock overlay alive past the normal 750 ms freshness limit.
+    ok &= wait_for(86, false);
+    {
+        std::lock_guard lock(guard);
+        ok &= (last[(W/2)*4+1] > 220) == !display;
+        expect_hold = false;
+    }
+    ShowWindow(preview, SW_HIDE);
+    ok &= wait_for(40, false);
+    {
+        std::lock_guard lock(guard);
+        checking_switch = false;
+        ok &= last[(W/2)*4+1] > 220 && !dark_switch && !bad_switch;
+        printf("Switcher %s, %u frames, %u dark, %u mismatched\n",
+               display ? "display" : "window", switch_frames, dark_switch, bad_switch);
+    }
+    ShowWindow(preview, SW_SHOWNOACTIVATE);
+    ok &= wait_for(12, false);
+    obs_data_set_bool(settings, "blackout", true);
+    obs_source_update(filter, settings);
+    ok &= wait_for(12, false);
+    {
+        std::lock_guard lock(guard);
+        ok &= last[(W/2)*4] < 20;
+    }
+    DestroyWindow(preview);
+    UnregisterClassW(cls.lpszClassName, cls.hInstance);
+    return ok;
+}
+
+static void register_pattern(const char *id)
 {
     obs_source_info s{};
-    s.id = "window_capture";
+    s.id = id;
     s.type = OBS_SOURCE_TYPE_INPUT;
     s.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW;
     s.get_name = [](void *) { return "Test pattern"; };
@@ -108,7 +171,7 @@ static void register_pattern()
     s.video_render = [](void *, gs_effect_t *) {
         auto effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
         static unsigned sequence;
-        auto current = alternate && ++sequence % 2 ? empty_scene : texture;
+        auto current = blank_source || (alternate && ++sequence % 2) ? empty_scene : texture;
         const unsigned step = motion.load();
         if (step) {
             motion.store(step+1);
@@ -126,11 +189,13 @@ static void register_pattern()
 int main(int argc, char **argv)
 {
     if (argc < 3) {
-        puts("obs_test DIRECTORY OUTPUT_DIRECTORY [FRAME_1280x720.rgba [--alternate|--switches|--record|--wide] | --broken]");
+        puts("obs_test DIRECTORY OUTPUT_DIRECTORY [FRAME_1280x720.rgba [--alternate|--switches|--record|--wide] | --broken | --switch-display | --switch-window]");
         return 2;
     }
     bool broken = argc > 3 && std::string(argv[3]) == "--broken";
-    bool sample = argc > 3 && !broken;
+    bool display = argc > 3 && std::string(argv[3]) == "--switch-display";
+    bool switching = display || (argc > 3 && std::string(argv[3]) == "--switch-window");
+    bool sample = argc > 3 && !broken && !switching;
     bool wide = argc > 4 && std::string(argv[4]) == "--wide";
     if (wide) {
         W = 3440;
@@ -169,8 +234,9 @@ int main(int argc, char **argv)
     auto bin = (root / "bin/64bit/streamveil.dll").generic_string();
     auto data = (root / "data").generic_string();
     if (obs_open_module(&module, bin.c_str(), data.c_str()) != MODULE_SUCCESS || !obs_init_module(module)) return 5;
-    register_pattern();
-    auto pattern = obs_source_create("window_capture", "Pattern", nullptr, nullptr);
+    const char *id = display ? "monitor_capture" : "window_capture";
+    register_pattern(id);
+    auto pattern = obs_source_create(id, "Pattern", nullptr, nullptr);
     auto scene = obs_scene_create_private("StreamVeil test");
     auto source = obs_scene_get_source(scene);
     if (!pattern || !source || !streamveil::protect_scene(source) || !streamveil::protect_scene(source)) return 6;
@@ -203,7 +269,9 @@ int main(int argc, char **argv)
     obs_properties_destroy(props);
     if (!broken) {
         output(dest / "blur.rgba");
-        if (!sample) {
+        if (switching) {
+            ok &= check_switch(filter, settings, display);
+        } else if (!sample) {
             {
                 std::lock_guard lock(guard);
                 printf("RGB %u %u %u\n", last[0], last[1], last[2]);
