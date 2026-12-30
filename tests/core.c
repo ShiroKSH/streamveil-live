@@ -28,6 +28,99 @@ static void checker(View p, int reverse)
     }
 }
 
+static int read_word(const char *text, int i)
+{
+    memset(page.values, 0, SV_STEPS*SV_SYMBOLS*sizeof(float));
+    for (int j = 0; text[j]; ++j) {
+        int k = 1;
+        while (k < SV_SYMBOLS && sv_characters[k] != text[j]) ++k;
+        CHECK(k < SV_SYMBOLS && j*2 < SV_STEPS);
+        page.values[2*j*SV_SYMBOLS+k] = 1.f;
+    }
+    page.batch[0] = i;
+    page.size = 1;
+    sv_recognize(&page);
+    return 0;
+}
+
+static int toolbar(void)
+{
+    sv_private_reset(&page);
+    memset(page.rgba, 235, sizeof(page.rgba));
+    page.mode = SV_PRIVATE;
+    page.count = 3;
+    for (int i = 0; i < 3; ++i)
+        page.current[i] = (Line){{240*i, 0, 300, 30}, 0, 0};
+    for (int y = 8; y < 23; ++y)
+        for (int x = 242; x < 540; ++x)
+            if ((x-242)%17 < 8) memset(page.rgba + 4*(y*SV_DOC_W+x), 165, 3);
+    CHECK(!read_word("12345678901234",1) && !page.current[1].flag);
+    CHECK(!read_word("+70000000000",1) && page.current[1].flag == SV_HIDE);
+    page.mode = SV_ALL_TEXT;
+    CHECK(!read_word("12345678901234",1) && page.current[1].flag == SV_HIDE);
+    page.mode = SV_PRIVATE;
+    page.count = 1;
+    page.current[0].crop = (View){0,0,240,26};
+    for (int y = 6; y < 20; ++y)
+        for (int x = 8; x < 238; ++x)
+            if ((x-8)%28 < 12) page.rgba[4*(y*SV_DOC_W+x)+1] = 22;
+    CHECK(!read_word("***",0) && !page.current[0].flag);
+    memset(page.rgba, 235, sizeof(page.rgba));
+    for (int y = 7; y < 19; ++y)
+        for (int x = 10; x < 205; ++x)
+            if (x%14 < 10) memset(page.rgba+4*(y*SV_DOC_W+x),20,3);
+    CHECK(!read_word("***",0) && page.current[0].flag == SV_HIDE);
+    CHECK(!read_word("12345678901234",0) && page.current[0].flag == SV_HIDE);
+    // Reusing an unchanged piece from a longer row would skip a new number.
+    sv_private_reset(&page);
+    page.mode = SV_PHONE;
+    page.cached_count = 2;
+    page.cached[0] = (Line){{23,35,180,24},0,0};
+    page.cached[1] = (Line){{155,35,108,24},0,0};
+    for (int y = 42; y < 52; ++y)
+        for (int x = 30; x < 196; ++x) page.scores[y*SV_DOC_W+x] = .98f;
+    sv_lines(&page, SV_PHONE);
+    CHECK(page.count == 1 && page.current[0].crop.w == 180 && sv_batch(&page) == 1);
+    return 0;
+}
+
+static int link_prefix(void)
+{
+    sv_private_reset(&page);
+    memset(page.rgba, 246, sizeof(page.rgba));
+    for (int y = 42; y < 52; ++y) {
+        for (int x = 30; x < 204; ++x) page.scores[y*SV_DOC_W+x] = .98f;
+        for (int x = 109; x < 204; ++x)
+            if (x%6 < 4) memset(page.rgba+4*(y*SV_DOC_W+x), 32, 2);
+    }
+    sv_lines(&page, SV_IP);
+    CHECK(page.count == 2 && page.current[1].link && page.current[1].crop.x > 90);
+    CHECK(!read_word("search",0) && !page.current[0].flag);
+    CHECK(!read_word("192.0.2.1:8080",1) && page.current[1].flag == SV_HIDE);
+    sv_redact(&page);
+    CHECK(page.locks.count == 1 && page.locks.boxes[0].left*SV_DOC_W > 90);
+    CHECK(page.locks.boxes[0].right*SV_DOC_W >= 204);
+    page.locks.count = 0;
+    CHECK(!read_word("page 192.0.2.1:8080",0));
+    sv_redact(&page);
+    CHECK(page.locks.count == 2 && page.locks.boxes[0].left*SV_DOC_W > 90);
+    page.locks.count = 0;
+    CHECK(!read_word("192.0.2.1 192.0.2.2",0));
+    sv_redact(&page);
+    CHECK(page.locks.count == 2 && page.locks.boxes[0].left*SV_DOC_W < 30);
+    page.locks.count = 0;
+    page.mode = SV_PRIVATE;
+    CHECK(!read_word("*** 192.0.2.1",0));
+    sv_redact(&page);
+    CHECK(page.locks.count == 2 && page.locks.boxes[0].left*SV_DOC_W < 30);
+    CHECK(sv_private_match(&page, SV_PHONE) == -1);
+    for (int y = 42; y < 52; ++y)
+        for (int x = 30; x < 204; ++x) page.scores[y*SV_DOC_W+x] = .98f;
+    sv_lines(&page, SV_PHONE);
+    CHECK(page.count == 1 && !page.current[0].link);
+    return 0;
+}
+
 int main(void)
 {
     View q = sv_view(1920, 1080);
@@ -203,6 +296,18 @@ int main(void)
     CHECK(sv_scene_rate(&v) == SV_COVER && v.masks[0].right == 1.f && v.masks[0].bottom == 1.f);
     v.logits[1] = -1.f;
     CHECK(sv_scene_check(&v) == SV_COVER);
+    sv_select(&v, SV_DEFAULT);
+    v.monochrome = 1;
+    v.media = (View){100, 120, 144, 48};
+    memset(page.rgba, 77, sizeof(page.rgba));
+    v.detail_rgba = page.rgba;
+    for (int i = 1; i <= 2; ++i) {
+        CHECK(sv_detail_input(&v, i));
+        CHECK(v.scene_view.y == v.media.y && v.scene_view.h == v.media.h);
+        CHECK(v.scene_view.w < v.media.w && fabsf(v.patch[0] - 77.f) < .001f);
+    }
+    v.media.h = 86;
+    CHECK(sv_detail_input(&v, 1) && v.scene_view.h < v.media.h);
     memset(v.rgba, 20, sizeof(v.rgba));
     for (int y = q.y; y < q.y + q.h; y++)
         memset(&v.rgba[(SV_WIDTH * y + 200) * 4], 133, 240 * 4);
@@ -283,6 +388,11 @@ int main(void)
     box(1, 2, .53f, 515, 176, 56, 42);
     CHECK(sv_decode(&v, .28f, 0) == 2);
     v.crops[v.found[0].crop].wildlife = 1;
+    CHECK(sv_finish(&v, 0, 16, 0) == 1 && v.masks[0].left > .6f);
+    v.crops[v.found[0].crop].wildlife = 0;
+    v.crops[v.found[0].crop].species_margin = 3.5f;
+    v.crops[v.found[0].crop].art = -3.f;
+    v.found[0].score = .32f;
     CHECK(sv_finish(&v, 0, 16, 0) == 1 && v.masks[0].left > .6f);
     v.found[0].score = .82f;
     CHECK(sv_finish(&v, 0, 16, 0) == 2);
@@ -394,6 +504,8 @@ int main(void)
     CHECK(!sv_header(1280,720,SV_PRIVATE).count);
     CHECK(!sv_header(3840,2160,SV_QR).count);
     CHECK(sv_header(1920,1080,SV_PHONE).count == 2);
+    Header wide = sv_header(3440,1440,SV_IP);
+    CHECK(wide.tiles[2].src.h >= 360);
     for (int w = 1367; w <= 8192; w += 7) {
         Header plan = sv_header(w,1440,SV_IP);
         CHECK(plan.count==2 || plan.count==3);
@@ -412,6 +524,8 @@ int main(void)
         }
         CHECK(right == w);
     }
+    CHECK(!toolbar());
+    CHECK(!link_prefix());
     CHECK(sv_sensitive("203.0.2.19999", 13, SV_IP));
     CHECK(sv_sensitive("192.0.2.-10", 11, SV_IP));
     CHECK(sv_sensitive("00000000  search", 16, SV_PHONE));

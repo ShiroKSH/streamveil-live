@@ -84,7 +84,9 @@ class Analyzer {
                 detector.redact(*privacy, job.opts.privacy);
                 int mode = job.header.count ? (job.opts.privacy & ~SV_QR) | SV_HEADER : 0;
                 detector.redact(*upper, mode);
-                job.frame.count = detector.run(*frame, job.view, job.opts, elapsed, std::max(privacy->cues, upper->cues));
+                job.frame.count = detector.run(*frame, job.view, job.opts, elapsed,
+                                               std::max(privacy->cues, upper->cues),
+                                               job.opts.privacy ? privacy->rgba : nullptr);
                 job.frame.broad = frame->broad && job.frame.count;
                 std::copy_n(frame->masks, job.frame.count, job.frame.masks);
                 job.frame.locks = privacy->locks;

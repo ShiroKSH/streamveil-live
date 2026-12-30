@@ -80,10 +80,64 @@ static int portrait(Veil *v, View q)
     return 1;
 }
 
+static int luma(const unsigned char *p)
+{
+    return (p[0] + 2*p[1] + p[2]) >> 2;
+}
+
+static int gray(const unsigned char *p)
+{
+    return max_i(p[0],max_i(p[1],p[2])) - min_i(p[0],min_i(p[1],p[2])) < 14;
+}
+
+static int contour(const unsigned char *p)
+{
+    if (!gray(p)) return 0;
+    int a = luma(p), dx = a-luma(p-4), dy = a-luma(p-4*SV_WIDTH);
+    return max_i(dx,-dx) + max_i(dy,-dy) >= 35;
+}
+
+// Monochrome panels lack the colour variation of a typical video. Use
+// connected runs of edge-rich scanlines only to propose a classification crop.
+static int illustrated_panel(Veil *v, View q)
+{
+    int rows[SV_HEIGHT] = {0}, columns[SV_WIDTH] = {0};
+    int t, b, l, r;
+    for (int y = 1; y < q.h; ++y) {
+        const unsigned char *p = v->rgba + 4*((q.y+y)*SV_WIDTH+q.x+1);
+        for (int x = 1; x < q.w; ++x, p+=4) rows[y] += contour(p);
+    }
+    int h = longest(rows, q.h, max_i(9,q.w/42), &t, &b);
+    if (h < 28) return 0;
+    for (int y = t; y < b; ++y) {
+        const unsigned char *p = v->rgba + 4*((q.y+y)*SV_WIDTH+q.x+1);
+        for (int x = 1; x < q.w; ++x, p+=4) columns[x] += contour(p);
+    }
+    int w = longest(columns, q.w, max_i(3,h/15), &l, &r);
+    if (w < 42 || w*2 < h || w > h*4) return 0;
+    int edges = 0, neutral = 0, tones = 0, pale = 0;
+    for (int x = l; x < r; ++x) edges += columns[x];
+    if (edges*7 < w*h) return 0;
+    for (int y = t; y < b; ++y) {
+        const unsigned char *p = v->rgba + 4*((q.y+y)*SV_WIDTH+q.x+l);
+        for (int x = 0; x < w; ++x, p+=4) {
+            int value = luma(p);
+            neutral += gray(p);
+            tones += value >= 60 && value <= 225;
+            pale += value > 232;
+        }
+    }
+    if (neutral*10 < 9*w*h || tones*4 < w*h || pale*12 < w*h) return 0;
+    v->monochrome = 1;
+    v->media = (View){q.x + l, q.y + t, w, h};
+    return 1;
+}
+
 void sv_layout(Veil *v)
 {
     View q = v->view;
     if (q.w < 96 || q.h < 72) return;
+    if (illustrated_panel(v, q)) return;
     if (portrait(v, v->scene_view)) return;
     int rows[SV_HEIGHT] = {0}, columns[SV_WIDTH] = {0};
     for (int y = 0; y < q.h; y++) {
@@ -137,6 +191,14 @@ static int same_player(View a, View b)
            close_to(a.w,b.w,a.w/8) && close_to(a.h,b.h,a.h/8);
 }
 
+static int moving_panel(View a, View b)
+{
+    int overlap_x = min_i(a.x+a.w,b.x+b.w) - max_i(a.x,b.x);
+    int overlap_y = min_i(a.y+a.h,b.y+b.h) - max_i(a.y,b.y);
+    return a.w && b.w && overlap_x*2 >= min_i(a.w,b.w) && overlap_y*2 >= min_i(a.h,b.h) &&
+           max_i(a.w,b.w) <= 2*min_i(a.w,b.w) && max_i(a.h,b.h) <= 2*min_i(a.h,b.h);
+}
+
 int sv_combine(Veil *v, int masks, int decision, int elapsed_ms, int cues)
 {
     int pages = sv_pages_enabled(v);
@@ -149,15 +211,19 @@ int sv_combine(Veil *v, int masks, int decision, int elapsed_ms, int cues)
     int panel = v->media.w && (cues >= 3 || (cues >= 2 && (v->risk > .28f || v->fresh)));
     int confirmed = panel || (decision == SV_COVER && !v->graphic);
     int stable = same_player(v->anchor, v->media);
+    int moving = v->inset_hold && v->monochrome && moving_panel(v->anchor, v->media);
     int dt = min_i(1000, max_i(1, elapsed_ms));
     if (confirmed) {
-        v->observed = stable ? min_i(500, v->observed + dt) : 0;
+        v->observed = stable || moving ? min_i(500, v->observed + dt) : 0;
         v->anchor = v->media;
         v->hold = v->observed >= 180 ? 1500 : 650;
-        v->inset_hold = v->portrait && v->focused && !panel;
+        v->inset_hold = (v->portrait || v->monochrome) && v->focused && !panel;
     } else {
-        if (!stable) v->hold = min_i(v->hold, 650);
+        if (!stable && !moving) v->hold = min_i(v->hold, 650);
         v->hold = max_i(0, v->hold - dt);
+        // Follow the current bounds through a short miss without extending
+        // the timeout or counting movement as another confirmation.
+        if (moving) v->anchor = v->media;
         if (!v->hold) {
             v->observed = 0;
             v->anchor = (View){0};
@@ -165,9 +231,11 @@ int sv_combine(Veil *v, int masks, int decision, int elapsed_ms, int cues)
     }
     if (!confirmed && !v->hold) return decision == SV_COVER ? 1 : masks;
     v->broad = 1;
-    if (v->inset_hold && v->portrait && (confirmed || stable) && masks < SV_MAX_BOXES && !v->graphic) {
+    if (v->inset_hold && (v->portrait || v->monochrome) && (confirmed || stable || moving) &&
+        masks < SV_MAX_BOXES && !v->graphic) {
         View a = v->media, q = v->view;
         int dx = max_i(6, a.w/10), dy = max_i(6, a.h/12);
+        if (v->monochrome) dy = max_i(dy, a.h/4);
         Rect inset = (Rect){(float)max_i(0,a.x-q.x-dx)/q.w, (float)max_i(0,a.y-q.y-dy)/q.h,
                           (float)min_i(q.w,a.x-q.x+a.w+dx)/q.w, (float)min_i(q.h,a.y-q.y+a.h+dy)/q.h};
         if (masks) v->masks[0] = v->first;

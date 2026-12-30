@@ -6,6 +6,7 @@ extern "C" {
 
 enum {
     SV_WIDTH = 640, SV_HEIGHT = 384, SV_PIXELS = SV_WIDTH * SV_HEIGHT,
+    SV_DOC_W = 1280, SV_DOC_H = 736, SV_DOC_N = SV_DOC_W * SV_DOC_H,
     SV_ANCHORS = 5040, SV_PLANES = 19,
     SV_SIDE = 224, SV_CLASSES = 1000, SV_RATING_SIDE = 384,
     SV_MAX_BOXES = 24, SV_MAX_CROPS = 4,
@@ -28,7 +29,7 @@ typedef struct { Rect rect; float score; int label, crop, tentative; } Detection
 typedef struct { int x, y, w, h; } View;
 typedef struct {
     int x, y, w, h;
-    float pig, art, animal, clothing;
+    float pig, art, animal, clothing, species_margin;
     int rated_safe, mirrored, possible_pet, wildlife;
     float support;
 } Crop;
@@ -42,6 +43,7 @@ typedef struct {
 typedef struct {
     View view;
     unsigned char rgba[SV_PIXELS * 4];
+    const unsigned char *detail_rgba;
     float image[SV_PIXELS * 3];
     float predictions[SV_PLANES * SV_ANCHORS];
     float second[3 * SV_HOT_N];
@@ -65,7 +67,7 @@ typedef struct {
     float risk, score, strongest, rating, supported, motion, player, support;
     Rect first;
     int graphic, blocked, fresh, clustered, local, broad, hold, focused, portrait, inset_hold;
-    int observed;
+    int observed, monochrome;
 } Veil;
 
 // Both frontends must pass an RGBA frame scaled into the centered view.

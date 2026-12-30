@@ -46,7 +46,8 @@ void sv_prepare(Veil *v, View view, int elapsed_ms)
     v->hint_count = 0;
     v->second_view.w = 0;
     v->fresh = v->clustered = v->local = v->broad = v->focused = 0;
-    v->portrait = v->graphic = 0;
+    v->portrait = v->graphic = v->monochrome = 0;
+    v->detail_rgba = 0;
     v->risk = v->score = v->strongest = v->rating = v->supported = 0;
     v->support = v->player = -100.f;
     v->media = v->detail = (View){0};
@@ -235,6 +236,19 @@ int sv_decode(Veil *v, float threshold, int strict)
 static void resize_patch(Veil *v, Crop c, int side, int raw)
 {
     const float means[] = {.485f, .456f, .406f}, scales[] = {.229f, .224f, .225f};
+    // The text surface already contains a larger copy of this frame without
+    // letterboxing. Keep the mask itself in the coordinates of the detector.
+    const unsigned char *detail = v->focused && v->monochrome ? v->detail_rgba : 0;
+    if (detail) {
+        View q = v->view;
+        int right = ((c.x+c.w-q.x)*SV_DOC_W + q.w/2)/q.w;
+        int bottom = ((c.y+c.h-q.y)*SV_DOC_H + q.h/2)/q.h;
+        c.x = ((c.x-q.x)*SV_DOC_W + q.w/2)/q.w;
+        c.y = ((c.y-q.y)*SV_DOC_H + q.h/2)/q.h;
+        c.w = right-c.x;
+        c.h = bottom-c.y;
+        detail += 4*(c.y*SV_DOC_W+c.x);
+    }
     for (int y = 0; y < side; y++) {
         float fy = clamp((y + .5f) * c.h / side - .5f, 0, c.h - 1);
         int y0 = (int)fy, y1 = y0 + (y0 + 1 < c.h);
@@ -244,11 +258,20 @@ static void resize_patch(Veil *v, Crop c, int side, int raw)
             int x0 = (int)fx, x1 = x0 + (x0 + 1 < c.w);
             float tx = fx - x0;
             for (int k = 0; k < 3; k++) {
-                const float *p = v->image + k * SV_PIXELS + c.y * SV_WIDTH + c.x;
-                const float *a = p + y0 * SV_WIDTH, *b = p + y1 * SV_WIDTH;
-                float up = a[x0] + tx * (a[x1] - a[x0]);
-                float down = b[x0] + tx * (b[x1] - b[x0]);
-                float pixel = up + ty * (down - up);
+                float pixel;
+                if (detail) {
+                    const unsigned char *a = detail + 4*y0*SV_DOC_W + k;
+                    const unsigned char *b = detail + 4*y1*SV_DOC_W + k;
+                    float up = a[4*x0] + tx * (a[4*x1] - a[4*x0]);
+                    float down = b[4*x0] + tx * (b[4*x1] - b[4*x0]);
+                    pixel = (up + ty * (down - up)) * (1.f/255.f);
+                } else {
+                    const float *p = v->image + k * SV_PIXELS + c.y * SV_WIDTH + c.x;
+                    const float *a = p + y0 * SV_WIDTH, *b = p + y1 * SV_WIDTH;
+                    float up = a[x0] + tx * (a[x1] - a[x0]);
+                    float down = b[x0] + tx * (b[x1] - b[x0]);
+                    pixel = up + ty * (down - up);
+                }
                 v->patch[k * side * side + y * side + x] =
                     raw ? pixel * 255.f : (side == SV_SIDE ? (pixel - means[k]) / scales[k] : 2.f * pixel - 1.f);
             }
@@ -278,6 +301,10 @@ static void classify(const Veil *v, Crop *c)
     float hog = high(v->logits[341], high(v->logits[342], v->logits[343]));
     float object = -1000.f, pet = -1000.f;
     for (int k = 398; k < SV_CLASSES; k++) object = high(object, v->logits[k]);
+    // ImageNet classes 0 through 397 cover animals.
+    float species = -1000.f;
+    for (int k = 0; k < 398; k++) species = high(species, v->logits[k]);
+    c->species_margin = species > 5.f ? species-object : -1000.f;
     for (int k = 151; k <= 285; k++) pet = high(pet, v->logits[k]);
     // At low resolution several breeds can score just below the surrounding UI.
     int breeds = 0;
@@ -308,12 +335,7 @@ static int wildlife(const Veil *v, const Crop *c)
     score *= sv_fauna_unit;
     if (score > 0.f) return 1;
     if (score <= sv_fauna_confirm) return 0;
-    // ImageNet classes 0 through 397 cover animals. Only accept weaker
-    // evidence when a species also clearly outranks the surrounding objects.
-    float species = -1000.f, object = -1000.f;
-    for (int i = 0; i < 398; i++) species = high(species, v->logits[i]);
-    for (int i = 398; i < SV_CLASSES; i++) object = high(object, v->logits[i]);
-    return species > 5.f && species > object + 4.f;
+    return c->species_margin > 4.f;
 }
 
 void sv_classify(Veil *v, int index)
@@ -411,9 +433,23 @@ void sv_scene_input(Veil *v)
 
 int sv_detail_input(Veil *v, int index)
 {
-    if (!sv_pages_enabled(v) || !v->media.w || index < 0 || index > (v->portrait ? 2 : 1)) return 0;
+    if (!sv_pages_enabled(v) || !v->media.w || index < 0 || index > (v->portrait || v->monochrome ? 2 : 1)) return 0;
     View q = index == 0 ? v->media : v->detail;
-    if (index == 2) q.y = v->media.y;
+    if (v->monochrome && index > 0) {
+        q = v->media;
+        // A small panel often shares its edge rows with a window title.
+        // Keep the full height on wide crops to avoid stretching the image
+        // further, and on larger panels to include stacked illustrations.
+        int dx = index == 1 ? q.w/8 : q.w/6;
+        int dy = 0;
+        if (q.w <= 2*q.h) {
+            if (index == 1) dy = q.h/7;
+            else if (q.w < SV_SIDE) dy = q.h/12;
+        }
+        q = (View){q.x+dx, q.y+dy, q.w-2*dx, q.h-2*dy};
+    } else if (index == 2) {
+        q.y = v->media.y;
+    }
     if (!q.w || !q.h) return 0;
     v->scene_view = q;
     v->focused = 1;
@@ -444,7 +480,7 @@ int sv_scene_check(Veil *v)
                  v->logits[0] >= .92f;
     v->score = (v->blocked & (SV_ADULT | SV_EXPOSED)) ? 0.f : v->logits[1];
     v->risk = high(v->risk, v->score);
-    if (!v->graphic && v->score < .90f &&
+    if (!v->graphic && !(v->monochrome && v->focused) && v->score < .90f &&
         (!sv_pages_enabled(v) || v->score < (v->portrait && v->focused ? .08f : .18f))) return SV_CLEAR;
     resize_patch(v, whole(v->scene_view), SV_SIDE, 0);
     return SV_CONTEXT;
@@ -457,6 +493,14 @@ int sv_scene_confirm(Veil *v)
     if (is_animal(c, .6f) || c.possible_pet || wildlife(v, &c)) return SV_CLEAR;
     if (v->graphic) return cover_scene(v);
     v->supported = high(v->supported, v->score);
+    if (v->monochrome && v->focused) {
+        if (v->score >= .80f) return cover_scene(v);
+        // A rating for a grayscale crop is weak evidence on its own when a
+        // species is among the top predictions. Keep independent body masks.
+        if (c.species_margin > -1.5f) return SV_CLEAR;
+        resize_patch(v, c, SV_RATING_SIDE, 0);
+        return SV_RATING;
+    }
     if (sv_pages_enabled(v)) {
         float score = sv_player[SV_CLASSES];
         for (int i = 0; i < SV_CLASSES; i++) score += sv_player[i] * v->logits[i];
@@ -487,6 +531,7 @@ int sv_scene_rate(Veil *v)
 {
     if (!probabilities(v->logits)) return cover_scene(v);
     v->rating = high(v->rating, v->logits[2]);
+    if (v->monochrome && v->focused) return v->logits[2] >= .94f ? cover_scene(v) : SV_CLEAR;
     if (sv_pages_enabled(v) && v->score < .9f && v->support <= 0 && !v->fresh) return SV_CLEAR;
     float threshold = v->score >= .90f || !sv_pages_enabled(v) ? .4f : .90f;
     return v->logits[2] < threshold ? SV_CLEAR : cover_scene(v);
@@ -545,6 +590,7 @@ static int excluded(const Veil *v, Detection d, int strict)
     if (d.tentative && (!(c.support > 0) || c.clothing > 0 || c.possible_pet || c.mirrored)) return 1;
     if (is_animal(c, d.score) || (d.score < .7f && c.wildlife)) return 1;
     if (strict || d.score >= .7f || covered(d.label)) return 0;
+    if (d.score < .4f && c.art < -2.f && c.species_margin > 3.f) return 1;
     if (c.rated_safe || ((c.mirrored || c.possible_pet) && d.score < .65f)) return 1;
     for (int j = 0; j < v->recent_count; j++) {
         const Evidence *e = &v->recent[j];

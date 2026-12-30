@@ -29,7 +29,8 @@ public:
     explicit Inference(const std::filesystem::path &data);
     ~Inference();
     std::string adapter() const;
-    int run(Veil &, View, const Options &, int elapsed_ms, int cues = 0);
+    int run(Veil &, View, const Options &, int elapsed_ms, int cues = 0,
+            const unsigned char *detail_rgba = nullptr);
     void redact(Privacy &, int mode);
 };
 

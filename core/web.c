@@ -52,7 +52,11 @@ API int finish(float padding, int elapsed, int strict)
 API int rating_input(int i, int strict) { return sv_rating_input(&state, i, strict); }
 API void rate(int i) { sv_rate(&state, i); }
 API void reset_tracks(void) { sv_reset(&state); }
-API void scene_input(void) { sv_scene_input(&state); }
+API void scene_input(void)
+{
+    state.detail_rgba = document.mode ? document.rgba : 0;
+    sv_scene_input(&state);
+}
 API int scene_check(void) { return sv_scene_check(&state); }
 API int scene_confirm(void) { return sv_scene_confirm(&state); }
 API int scene_rate(void) { return sv_scene_rate(&state); }

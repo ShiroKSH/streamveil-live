@@ -8,6 +8,8 @@ static int min_i(int a, int b) { return a < b ? a : b; }
 static int max_i(int a, int b) { return a > b ? a : b; }
 static float unit(float a) { return a < 0 ? 0 : (a > 1 ? 1 : a); }
 
+enum { ADDRESS_ONLY = 4 };
+
 void sv_private_reset(Privacy *p)
 {
     for (unsigned i = 0; i < sizeof(*p); i++) ((unsigned char *)p)[i] = 0;
@@ -50,12 +52,21 @@ void sv_private_input(Privacy *p)
     }
 }
 
-static int unchanged(const Privacy *p, View c, int *cue)
+static int unchanged(const Privacy *p, View c, int row_width, int *cue)
 {
     for (int i = 0; i < p->cached_count; i++) {
         const Line *last = &p->cached[i];
         View a = last->crop;
-        if (a.x != c.x || a.y != c.y || a.w != c.w || a.h != c.h || last->flag < 0) continue;
+        if (a.x != c.x || a.y != c.y || a.w != c.w || a.h != c.h || last->flag < 0 ||
+            (last->link != 0) != (row_width == 0)) continue;
+        // The very same pixels can be a number in isolation or one part
+        // of a long toolbar. The enclosing row is part of the decision.
+        if (row_width) {
+            int end = i;
+            while (end+1 < p->cached_count && p->cached[end+1].group == last->group) ++end;
+            View final = p->cached[end].crop;
+            if (final.x + final.w - p->cached[last->group].crop.x != row_width) continue;
+        }
         for (int y = c.y; y < c.y + c.h; y++) {
             int base = (y * SV_DOC_W + c.x) * 4;
             for (int k = base; k < base + c.w * 4; k++)
@@ -83,7 +94,7 @@ static void region(Privacy *p, int l, int t, int r, int b)
         int cue = 0;
         int check_site = (p->mode & SV_WEB) && ((p->mode & SV_HEADER) || t < SV_DOC_H/3);
         int flag = ((p->mode & SV_ALL_TEXT) && !check_site) ? SV_HIDE :
-                   (p->mode & SV_PRIVATE) || check_site ? unchanged(p, crop, &cue) : 0;
+                   (p->mode & SV_PRIVATE) || check_site ? unchanged(p, crop, r-l, &cue) : 0;
         p->current[p->count++] = (Line){crop, flag, group, cue};
         if (x + crop.w >= r) break;
         x += crop.w - overlap;
@@ -101,6 +112,64 @@ static int code_pattern(const Locks *codes, int x0, int y0, int x1, int y1)
             x1 < r.right * SV_DOC_W && y1 < r.bottom * SV_DOC_H) return 1;
     }
     return 0;
+}
+
+// A suggestion title and its address can be fused into a single long word.
+// Read the link prefix on its own, before the path crowds out the port.
+static View blue_ink(const Privacy *p, View c)
+{
+    int start = -1, last = -1, columns = 0, total = 0, t = c.h, b = 0;
+    View best = {0};
+    for (int x = 0; x <= c.w; ++x) {
+        int ink = 0;
+        if (x < c.w) for (int y = 0; y < c.h; ++y) {
+            const unsigned char *rgb = p->rgba + 4*((c.y+y)*SV_DOC_W + c.x+x);
+            if (rgb[2]-rgb[0] > 37 && rgb[2]-rgb[1] > 10) {
+                ++ink;
+                t = min_i(t, y);
+                b = max_i(b, y);
+            }
+        }
+        if (ink) {
+            if (start < 0) start = x;
+            last = x;
+            ++columns;
+            total += ink;
+        } else if (start >= 0 && (x == c.w || 2*(x-last) > c.h)) {
+            int span = last-start+1;
+            if (span > best.w && span >= c.h*2 && columns*2 >= span &&
+                total*24 >= span*c.h && total*2 <= span*c.h)
+                best = (View){c.x+start,c.y+t,span,b-t+1};
+            start = -1;
+            columns = total = b = 0;
+            t = c.h;
+        }
+    }
+    return best;
+}
+
+static void link_prefixes(Privacy *p)
+{
+    int total = p->count, limit = min_i(SV_LINES, total+2*SV_BATCH);
+    for (int i = 0; i < total && p->count < limit;) {
+        int parent = i;
+        View c = p->current[i++].crop;
+        while (i < total && p->current[i].group == parent) {
+            View end = p->current[i++].crop;
+            c.w = end.x + end.w - c.x;
+        }
+        if (c.w < c.h*3 || c.h > 56) continue;
+        View ink = blue_ink(p, c);
+        if (ink.h < 3 || ink.h*5 > c.h*4 || ink.w < 4*ink.h) continue;
+        int edge = max_i(2, ink.h/2);
+        int x = max_i(0, ink.x-edge), y = max_i(0, ink.y-edge);
+        int r = min_i(SV_DOC_W, ink.x+min_i(ink.w,ink.h*10)+edge);
+        int b = min_i(SV_DOC_H, ink.y+ink.h+edge);
+        View crop = {x,y,r-x,b-y};
+        int cue = 0, group = p->count;
+        int flag = unchanged(p, crop, 0, &cue);
+        p->current[p->count++] = (Line){crop, flag, group, 0, parent+1};
+    }
 }
 
 void sv_lines(Privacy *p, int mode)
@@ -180,6 +249,8 @@ void sv_lines(Privacy *p, int mode)
         region(p, c.x, c.y, c.x + c.w, c.y + c.h);
         if (p->locks.count) break;
     }
+    if ((mode & SV_IP) && !(mode & SV_ALL_TEXT) && !p->locks.count)
+        link_prefixes(p);
     if (mode & SV_QR)
         for (int i = 0; i < codes.count; ++i) sv_lock(&p->locks, codes.boxes[i]);
 }
@@ -268,17 +339,25 @@ static int repeated_number(const Privacy *p, View c, const char *text, int lengt
 
 // At low resolution a row of favicons may decode as repeated digits. Check
 // the spacing of the ink, without exempting any fixed area of the desktop.
-static int icon_strip(const Privacy *p, View c, const char *s, int length)
+static int icon_strip(const Privacy *p, const Line *line, const char *s, int length)
 {
+    View c = line->crop;
     if (c.w < c.h * 4) return 0;
-    int digits = 0;
+    int digits = 0, punctuation = 0, plus = 0, stars = 0;
     for (int j = 0; j < length; j++) {
         if (s[j] == ' ') continue;
+        if (s[j] == '*') { ++stars; continue; }
+        if (s[j] == '+') { ++plus; continue; }
+        if (s[j] == '(' || s[j] == ')') { ++punctuation; continue; }
         if (s[j] < '0' || s[j] > '9') return 0;
         ++digits;
     }
-    if (!digits || digits > 11) return 0;
-    int rows = 0;
+    if ((!digits && stars < 3) || plus + punctuation > 2) return 0;
+    int first = line->group, end = first+1;
+    while (end < p->count && p->current[end].group == first) ++end;
+    int strip = end-first >= 3;
+    if (!strip && (digits > 11 || punctuation || plus)) return 0;
+    int rows = 0, top = c.y+c.h, bottom = c.y;
     for (int y = c.y; y < c.y+c.h; ++y) {
         int lo = 255, hi = 0;
         const unsigned char *src = p->rgba + 4*(y*SV_DOC_W+c.x);
@@ -288,27 +367,102 @@ static int icon_strip(const Privacy *p, View c, const char *s, int length)
             hi = max_i(hi,gray);
         }
         rows += hi-lo >= 46;
+        if (hi > 30) {
+            top = min_i(top, y);
+            bottom = y+1;
+        }
     }
-    if (rows*5 < c.h) return 0;
+    if (rows*5 < c.h || bottom <= top) return 0;
     int gap = 0, spaces = 0, wide = 0, colored = 0, last = -1;
+    int start = -1, step = 0, repeated = 0, intervals = 0;
     for (int x = 0; x < c.w; ++x) {
         int lo = 255, hi = 0, color = 0;
-        for (int y = c.y; y < c.y+c.h; ++y) {
+        // A black tile gutter in the fine pass must not join every icon.
+        for (int y = top; y < bottom; ++y) {
             const unsigned char *rgb = p->rgba + 4*(y*SV_DOC_W + x+c.x);
             int gray = (rgb[0]+2*rgb[1]+rgb[2]) >> 2;
             lo = min_i(lo,gray);
             hi = max_i(hi,gray);
-            color += max_i(rgb[0],max_i(rgb[1],rgb[2])) - min_i(rgb[0],min_i(rgb[1],rgb[2])) > 55;
+            color += max_i(rgb[0],max_i(rgb[1],rgb[2])) - min_i(rgb[0],min_i(rgb[1],rgb[2])) > (stars ? 28 : 55);
         }
         colored += color*6 > c.h;
         if (hi-lo < 46) { gap++; continue; }
+        if (gap || last < 0) {
+            if (start >= 0) {
+                int distance = x-start;
+                if (step && distance >= step-3 && distance <= step+3) ++repeated;
+                ++intervals;
+                step = distance;
+            }
+            start = x;
+        }
         if (last >= 0 && gap*6 >= c.h) spaces++;
         if (last >= 0 && gap*4 >= c.h) wide++;
         last = x;
         gap = 0;
     }
+    // Extension buttons can decode as password bullets. Require regularly
+    // spaced, coloured shapes with empty gutters much wider than text gaps.
+    if (stars) return stars >= 3 && digits <= 2 && colored*50 >= c.w &&
+        wide >= 5 && wide*4 >= intervals*3 && repeated*2 >= intervals-1 &&
+        rows*4 <= c.h*3;
+    if (plus == 1) {
+        int first_digit = 0;
+        while (first_digit < length && s[first_digit] == ' ') ++first_digit;
+        if (first_digit == length || s[first_digit] == '+') return 0;
+    }
+    if (end-first >= 2 && digits <= 11 && !punctuation && wide >= 5 &&
+        wide*4 >= intervals*3 && repeated*3 >= (intervals-1)*2 &&
+        rows*5 >= c.h*2 && rows*4 <= c.h*3 && c.w*10 >= digits*c.h*9) return 1;
+    if (plus == 1) return 0;
+    // At near-native scale, each monochrome icon can become one digit.
+    // Demand a much longer group and an almost exact repeating pitch.
+    if (end-first >= 5 && !plus && !punctuation && wide >= 10 && wide == intervals &&
+        repeated >= intervals-2 && rows*4 <= c.h*3 && intervals+2 >= digits) return 1;
+    // A long tab bar is split across several OCR crops. A single spurious
+    // number would otherwise hide the entire group, including neighbouring tabs.
+    if (strip && spaces >= 7 && rows*5 <= c.h*3 && spaces*4 >= intervals*3 &&
+        repeated*3 >= (intervals-1)*2 && intervals*5 >= digits*6) return 1;
+    if (digits > 11 || punctuation || plus) return 0;
     // Narrow, evenly spaced monochrome glyphs also occur on account numbers.
     return (spaces >= 5 && colored*20 >= c.w) || (wide >= 5 && c.w >= digits*c.h);
+}
+
+// Low resolution can erase all of an endpoint's dots and its port separator.
+// Check the numeric run and the shape of the link ink, never the colour alone.
+static int numeric_link(const Privacy *p, View c, const char *s, int length)
+{
+    int digits = 0, best = 0, marks = 0, punctuated = 0, uncertain = 0;
+    for (int i = 0; i < length; ++i) {
+        char ch = s[i];
+        if (ch >= '0' && ch <= '9') ++digits;
+        else if (digits && (ch == '.' || ch == ',' || ch == ':')) ++marks;
+        else if (digits && !uncertain && (ch == 'l' || ch == 'i' || ch == 'o' || ch == 's' || ch == 'b'))
+            uncertain = 1;
+        else if (ch != ' ') digits = marks = uncertain = 0;
+        if (marks >= 2 && digits >= 6) punctuated = 1;
+        best = max_i(best, digits);
+    }
+    if (best < 5) return 0;
+    View ink = blue_ink(p, c);
+    if (!ink.w) return 0;
+    int tiny = ink.h <= 5 && ink.w >= c.h*3;
+    return best >= 8 || punctuated || tiny;
+}
+
+static int single_endpoint(const char *text, int length)
+{
+    int digits = 0, ended = 0, dots = 0;
+    for (int i = 0; i < length; ++i) {
+        char ch = text[i];
+        if (ch >= '0' && ch <= '9') {
+            if (ended) return 0;
+            ++digits;
+        } else if (digits && (ch == '.' || ch == ',')) {
+            if (++dots > 3) return 0;
+        } else if (digits && ch != ':') ended = 1;
+    }
+    return digits >= 5;
 }
 
 void sv_recognize(Privacy *p)
@@ -335,6 +489,10 @@ void sv_recognize(Privacy *p)
             last = best;
         }
         Line *line = &p->current[p->batch[i]];
+        if (line->link) {
+            line->flag = sv_sensitive(text, length, SV_IP) || numeric_link(p, line->crop, text, length);
+            continue;
+        }
         line->cue = sv_cue(text, length, p->mode);
         line->flag = sv_sensitive(text, length, p->mode);
         // On small text the top character can be a letter. Test one alternative
@@ -352,8 +510,16 @@ void sv_recognize(Privacy *p)
                 if (text[k] == '@' && text[k-1] != ' ' && text[k+1] != ' ') line->flag = SV_HIDE;
         }
         if (!line->flag && repeated_number(p, line->crop, text, length)) line->flag = SV_HIDE;
+        if ((p->mode & SV_IP) && !(p->mode & SV_ALL_TEXT)) {
+            if (!line->flag && numeric_link(p, line->crop, text, length))
+                line->flag = ADDRESS_ONLY;
+            else if (line->flag == SV_HIDE && sv_sensitive(text, length, SV_IP) &&
+                     !sv_sensitive(text, length, p->mode & ~SV_IP))
+                line->flag = ADDRESS_ONLY;
+            if (line->flag == ADDRESS_ONLY && !single_endpoint(text, length)) line->flag = SV_HIDE;
+        }
         if (line->flag == SV_HIDE && !(p->mode & SV_ALL_TEXT) &&
-            icon_strip(p, line->crop, text, length)) line->flag = line->cue = 0;
+            icon_strip(p, line, text, length)) line->flag = line->cue = 0;
     }
 }
 
@@ -365,7 +531,7 @@ static void value_group(const Privacy *p, Line title, const int *order, unsigned
     int right = -1, below = -1, gap = 16 * label.h, offset = 3 * label.h;
     for (int j = 0; j < p->count; j++) {
         Line part = p->current[j];
-        if (part.group == title.group) continue;
+        if (part.link || part.group == title.group) continue;
         View c = part.crop;
         int center = c.y + c.h / 2, dx = c.x - label.x - label.w;
         if (center >= label.y && center < label.y + label.h &&
@@ -387,6 +553,7 @@ static void value_group(const Privacy *p, Line title, const int *order, unsigned
     int edge = value.x + value.w;
     for (int j = 0; j < p->count; j++) {
         Line part = p->current[order[j]];
+        if (part.link) continue;
         View c = part.crop;
         if (c.x > edge + value.h * 2) break;
         int center = c.y + c.h / 2;
@@ -401,10 +568,20 @@ void sv_redact(Privacy *p)
 {
     unsigned char groups[SV_LINES] = {0};
     unsigned char sites[SV_LINES] = {0};
+    int start[SV_LINES] = {0}, address_end[SV_LINES] = {0};
     int order[SV_LINES], labels = 0;
     for (int i = 0; i < p->count; i++) {
         Line line = p->current[i];
-        if (line.flag) groups[line.group] = 1;
+        if (line.flag) {
+            if (line.flag == ADDRESS_ONLY && !groups[line.group]) {
+                groups[line.group] = ADDRESS_ONLY;
+                address_end[line.group] = line.crop.x + line.crop.w;
+            } else groups[line.group] = SV_HIDE;
+        }
+        if (line.link && line.flag == SV_HIDE && groups[line.link-1] == ADDRESS_ONLY) {
+            int parent = line.link-1;
+            if (line.crop.x < address_end[parent]) start[parent] = line.crop.x;
+        }
         if (line.flag > 0 && (line.flag & SV_LABEL)) labels++;
         if ((p->mode & SV_HEADER) || line.crop.y < SV_DOC_H/3) {
             int cue = (line.cue & SV_SITE_HOST) ? 4 : (line.cue & SV_SITE_BRAND) ? 2 :
@@ -441,12 +618,18 @@ void sv_redact(Privacy *p)
             if (line.flag > 0 && (line.flag & SV_LABEL)) value_group(p, line, order, groups);
         }
     }
+    // Keep a suggestion title visible only when the independent prefix read
+    // also found an address. Other secrets and labelled fields keep priority.
     for (int i = 0; i < p->count; i++) {
         Line line = p->current[i];
         if (groups[line.group]) {
             View c = line.crop;
             float dx = max_i(3, c.h / 4), dy = max_i(2, c.h / 8);
-            sv_lock(&p->locks, (Rect){(c.x - dx) / SV_DOC_W, (c.y - dy) / SV_DOC_H,
+            float left = c.x-dx;
+            if (line.link) left = c.x-1;
+            if (groups[line.group] == ADDRESS_ONLY && start[line.group] > 0 && start[line.group] > left)
+                left = start[line.group]-1;
+            sv_lock(&p->locks, (Rect){left / SV_DOC_W, (c.y - dy) / SV_DOC_H,
                                       (c.x + c.w + dx) / SV_DOC_W, (c.y + c.h + dy) / SV_DOC_H});
         }
         p->cached[i] = line;

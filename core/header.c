@@ -18,7 +18,7 @@ Header sv_header(int w, int h, int mode)
     for (int i = 0; i < a.count; i++) {
         int width = edge;
         if (a.count == 3 && i == 1) width = max_i(edge, w - 2*edge + 256);
-        int height = min_i(h, max_i(324, step-12) * edge / SV_DOC_W);
+        int height = min_i(h, (SV_DOC_H/2) * edge / SV_DOC_W);
         int x = i == 0 ? 0 : i+1 == a.count ? w-width : (w-width)/2;
         a.tiles[i].src = (View){x, 0, width, height};
         a.tiles[i].dst = (View){0, step*i + 6, SV_DOC_W, step-12};

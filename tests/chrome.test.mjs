@@ -309,6 +309,68 @@ test("a second-choice at-sign needs an email domain and respects its switch", ()
   assert.equal(run("mistake.com", 1024), 0);
 });
 
+test("monochrome panels request a closer look, preserve other masks and respect category switches", () => {
+  const {v, frame, masks} = setup(3440, 1440);
+  const logits = new Float32Array(v.memory.buffer, v.logits(), 1000);
+  const page = new Uint8Array(v.memory.buffer, v.page(), 1280 * 736 * 4);
+  function drawPanel(left) {
+    frame.fill(255);
+    for (let y = 110; y < 218; y++) {
+      for (let x = left; x < left + 216; x++) {
+        const start = (y * 640 + x) * 4;
+        frame.fill(((x + y) % 4) ? 132 : 248, start, start + 3);
+      }
+    }
+  }
+  drawPanel(186);
+  page.fill(87);
+  v.lines(256);
+  v.select_categories(4031);
+  v.prepare(30);
+  v.scene_input();
+  assert.ok(v.detail_input(0));
+  assert.ok(Math.abs(new Float32Array(v.memory.buffer, v.patch(), 1)[0] - 87) < .001);
+  logits.set([.03, .04, .93]);
+  assert.equal(v.scene_check(), 2);
+  logits.fill(0);
+  logits[341] = 15;
+  assert.equal(v.scene_confirm(), 0);
+  assert.equal(v.combine(0, 0, 30), 0);
+  assert.ok(v.detail_input(1));
+  assert.ok(v.detail_input(2));
+  assert.equal(v.detail_input(3), 0);
+  masks.set([0, 0, .125, .125]);
+  assert.ok(v.scene_needed(1));
+  logits.set([.01, .01, .98]);
+  assert.equal(v.scene_rate(), 1);
+  assert.equal(v.combine(1, 1, 30), 2);
+  assert.deepEqual([...masks.slice(0, 4)], [0, 0, .125, .125]);
+  assert.ok(masks[4] > 0 && masks[4] < 186/640 && masks[6] > 402/640 && masks[6] < 1);
+  v.private_reset();
+  v.prepare(50);
+  v.scene_input();
+  assert.ok(v.detail_input(0));
+  assert.ok(new Float32Array(v.memory.buffer, v.patch(), 1)[0] > 125);
+  assert.equal(v.combine(0, 0, 50), 1);
+  drawPanel(246);
+  v.prepare(50);
+  v.scene_input();
+  assert.equal(v.combine(0, 0, 50), 1);
+  assert.ok(masks[0] > 186/640 && masks[2] > 462/640 && masks[2] < 1);
+  v.prepare(500);
+  v.scene_input();
+  v.combine(0, 0, 500);
+  v.prepare(200);
+  v.scene_input();
+  assert.equal(v.combine(0, 0, 200), 0);
+  for (const disabled of [1, 2, 4, 8, 16, 512, 2048]) {
+    v.select_categories(4031 & ~disabled);
+    v.prepare(30);
+    v.scene_input();
+    assert.equal(v.detail_input(0), 0);
+  }
+});
+
 test("the vertical player is covered through a brief miss and released on a cut", () => {
   const {v, frame, masks} = setup();
   v.select_categories(4031);

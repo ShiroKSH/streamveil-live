@@ -38,7 +38,7 @@ int wmain(int argc, wchar_t **argv)
             if (opts.privacy && fread(page->rgba, 1, sizeof(page->rgba), stdin) != sizeof(page->rgba)) return 3;
             auto start = std::chrono::steady_clock::now();
             if (opts.privacy) detector.redact(*page, opts.privacy);
-            int masks = detector.run(*v, view, opts, interval, page->cues);
+            int masks = detector.run(*v, view, opts, interval, page->cues, opts.privacy ? page->rgba : nullptr);
             double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             printf("{\"adult\":%.5f,\"strong\":%.5f,\"motion\":%.3f,\"score\":%.5f,\"player\":%d,"
                    "\"active\":%d,\"kind\":%d,\"extra\":%d,", v->supported, v->strongest, v->motion, v->rating,

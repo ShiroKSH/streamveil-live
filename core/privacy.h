@@ -6,7 +6,6 @@ extern "C" {
 #endif
 
 enum {
-    SV_DOC_W = 1280, SV_DOC_H = 736, SV_DOC_N = SV_DOC_W * SV_DOC_H,
     SV_WORD_W = 320, SV_WORD_H = 48, SV_WORD_N = SV_WORD_W * SV_WORD_H,
     SV_BATCH = 8, SV_STEPS = 40, SV_SYMBOLS = 852,
     SV_LINES = 256, SV_SECRETS = 256,
@@ -22,7 +21,8 @@ enum {
 typedef struct { Rect boxes[SV_SECRETS]; int count; } Locks;
 typedef struct { View src, dst; } Tile;
 typedef struct { Tile tiles[3]; int count, w, h; } Header;
-typedef struct { View crop; int flag, group, cue; } Line;
+// link is the original group plus one for a second read of a URL prefix, otherwise zero.
+typedef struct { View crop; int flag, group, cue, link; } Line;
 typedef struct {
     unsigned char rgba[SV_DOC_N * 4];
     unsigned char previous[SV_DOC_N * 4];

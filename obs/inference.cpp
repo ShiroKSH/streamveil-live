@@ -167,7 +167,8 @@ Inference::Inference(const fs::path &data)
 Inference::~Inference() = default;
 std::string Inference::adapter() const { return impl->adapter; }
 
-int Inference::run(Veil &v, View view, const Options &opts, int elapsed, int cues)
+int Inference::run(Veil &v, View view, const Options &opts, int elapsed, int cues,
+                   const unsigned char *detail_rgba)
 {
     std::lock_guard lock(impl->inference_lock);
     sv_select(&v, opts.categories);
@@ -215,6 +216,7 @@ int Inference::run(Veil &v, View view, const Options &opts, int elapsed, int cue
         }
     }
     if (!sv_scene_needed(&v, masks)) return masks;
+    v.detail_rgba = detail_rgba;
     sv_scene_input(&v);
     int decision = SV_CLEAR, detail = 0;
     do {
