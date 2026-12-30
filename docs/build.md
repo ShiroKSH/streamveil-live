@@ -64,6 +64,20 @@ python tests/qrcodes.py
 python tests/card.py --capture build/card-output/blur.rgba --switches build/card-output
 ```
 
+### Адресная строка и телефоны
+
+Создайте тестовый кадр командой `python tests/browserbar.py --output build/wide.rgba`. В примере запуска `obs_test.exe` задайте выходную папку `"$root/build/wide-output"` и добавьте аргументы `"$root/build/wide.rgba" --wide`. Вернувшись в корень проекта, запустите `python tests/browserbar.py --verify build/wide-output`. Проверка сравнит результат с отключённой проверкой мелкого текста и три варианта эффекта при включённой проверке.
+
+Для проверки таблицы кодов нужен [PhoneNumberMetadata.xml из libphonenumber v9.0.46](https://raw.githubusercontent.com/google/libphonenumber/v9.0.46/resources/PhoneNumberMetadata.xml). Сохраните его в `build`. Скрипт проверит SHA-256 перед разбором. Все значения для проверки OCR синтетические.
+
+```powershell
+python training/calling_codes.py build/PhoneNumberMetadata.xml --check
+python tests/dialling.py build/PhoneNumberMetadata.xml
+build/Release/window_test.exe --bench
+```
+
+Последняя команда измеряет время проверки видимости окон и число срабатываний. Имена окон и текст чатов не выводятся. Команда `build/Release/window_test.exe --check 1234` проверяет имя программы по указанному PID. Замените 1234 на PID своего клиента. Для проверки системных миниатюр закройте переключатель окон и запустите `build/Release/window_test.exe --preview`. Тест создаёт окно с классом миниатюры за пределами рабочего стола и проверяет срабатывание через Win32.
+
 ## Chrome
 
 ```powershell
@@ -104,4 +118,4 @@ python tests/benchmark.py corpus $cache fauna neutral pigs pets art-control anim
 python tools/package.py
 ```
 
-Упаковка проверяет список файлов, совпадение исходников Chrome с собранной папкой, хеши моделей и целостность ZIP. В `dist` появятся оба архива и `SHA256SUMS.txt`. Сверить хеш скачанного файла можно командой `Get-FileHash -Algorithm SHA256 .\StreamVeil-0.2.1-Chrome.zip`.
+Упаковка проверяет список файлов, совпадение исходников Chrome с собранной папкой, хеши моделей и целостность ZIP. В `dist` появятся оба архива и `SHA256SUMS.txt`. Сверить хеш скачанного файла можно командой `Get-FileHash -Algorithm SHA256 .\StreamVeil-0.2.2-Chrome.zip`.
