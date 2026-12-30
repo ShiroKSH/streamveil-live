@@ -29,7 +29,8 @@ typedef struct { Rect rect; float score; int label, crop, tentative; } Detection
 typedef struct { int x, y, w, h; } View;
 typedef struct {
     int x, y, w, h;
-    float pig, art, animal, clothing, species_margin;
+    float pig, art, animal, clothing, species_margin, food, garment;
+    int produce;
     int rated_safe, mirrored, possible_pet, wildlife;
     float support;
 } Crop;

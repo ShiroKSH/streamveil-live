@@ -4,6 +4,7 @@
 #include "support.h"
 #include "fauna.h"
 #include "player.h"
+#include "ordinary.h"
 
 static float low(float a, float b) { return a < b ? a : b; }
 static float high(float a, float b) { return a > b ? a : b; }
@@ -153,6 +154,26 @@ static int border(const Veil *v, int origin, int end, int dir, int start, int st
     return end + (dir < 0);
 }
 
+// A square around a small landscape photo often contains more browser UI
+// than image. Require a solid gutter on all four sides before tightening it.
+static int gutter(const Veil *v, int origin, int end, int dir, int start, int stop, int vertical)
+{
+    int run = 0;
+    for (int i = origin; i != end; i += dir) {
+        int lo = 255, hi = 0;
+        for (int j = start; j < stop; ++j) {
+            const unsigned char *p = v->rgba + 4*(vertical ? j*SV_WIDTH + i : i*SV_WIDTH + j);
+            int y = (p[0] + 2*p[1] + p[2]) >> 2;
+            if (y < lo) lo = y;
+            if (y > hi) hi = y;
+            if (hi-lo > 8) break;
+        }
+        run = hi-lo <= 8 ? run+1 : 0;
+        if (run == 3) return i - 2*dir + (dir < 0);
+    }
+    return -1;
+}
+
 static Crop context(const Veil *v, Rect r)
 {
     View q = v->view;
@@ -162,7 +183,21 @@ static Crop context(const Veil *v, Rect r)
     Crop square = {(int)clamp(x - side / 2, q.x, q.x + q.w - side),
                    (int)clamp(y - side / 2, q.y, q.y + q.h - side), side, side, 0, 0, 0};
     int band = (int)clamp(span * .65f + .5f, 16, 54);
+    if (x < q.x || x >= q.x+q.w || y < q.y || y >= q.y+q.h) return square;
     int top = (int)high(q.y, y - band), bottom = (int)low(q.y + q.h, y + band);
+    if (q.w >= 96 && q.h >= 64 && side > 0) {
+        int a = (int)high(top, y-24), btm = (int)low(bottom, y+24);
+        int l = gutter(v, x, q.x-1, -1, a, btm, 1);
+        int rgt = gutter(v, x, q.x+q.w, 1, a, btm, 1);
+        int w = rgt-l;
+        if (l >= 0 && w >= 64 && w >= width(r)*.65f && w <= 2*side) {
+            int t = gutter(v, y, q.y-1, -1, l+w/8, rgt-w/8, 0);
+            int b = gutter(v, y, q.y+q.h, 1, l+w/8, rgt-w/8, 0);
+            int h = b-t;
+            if (t >= 0 && h >= 36 && h >= height(r)*.6f && w > h && w <= 3*h)
+                return (Crop){l, t, w, h};
+        }
+    }
     int left = border(v, x, q.x - 1, -1, top, bottom, 1);
     int right = border(v, x, q.x + q.w, 1, top, bottom, 1);
     if (right - left < high(36, width(r) * .7f)) return square;
@@ -286,6 +321,13 @@ void sv_crop(Veil *v, int index)
 
 static void classify(const Veil *v, Crop *c)
 {
+    float food = sv_food[SV_CLASSES], garment = sv_garment[SV_CLASSES];
+    for (int i = 0; i < SV_CLASSES; i++) {
+        food += sv_food[i]*v->logits[i];
+        garment += sv_garment[i]*v->logits[i];
+    }
+    c->food = food*sv_food_scale;
+    c->garment = garment*sv_garment_scale;
     float logits[3] = {0};
     for (int j = 0; j < 3; j++) {
         float s = sv_head[j][SV_CLASSES];
@@ -301,6 +343,9 @@ static void classify(const Veil *v, Crop *c)
     float hog = high(v->logits[341], high(v->logits[342], v->logits[343]));
     float object = -1000.f, pet = -1000.f;
     for (int k = 398; k < SV_CLASSES; k++) object = high(object, v->logits[k]);
+    float produce = -1000.f;
+    for (int k = 924; k <= 969; k++) produce = high(produce, v->logits[k]);
+    c->produce = produce > 5.f && produce >= object-1.f;
     // ImageNet classes 0 through 397 cover animals.
     float species = -1000.f;
     for (int k = 0; k < 398; k++) species = high(species, v->logits[k]);
@@ -312,7 +357,7 @@ static void classify(const Veil *v, Crop *c)
         breeds += v->logits[k] > object - 1.5f;
     c->possible_pet = pet > 6.f && pet > object - 1.f && breeds >= 3 && c->art < -4.f;
     const int garments[] = {400, 411, 465, 474, 568, 578, 601, 608, 610, 614, 617,
-                            652, 655, 689, 697, 735, 834, 841, 869, 887};
+                            652, 655, 658, 689, 697, 735, 834, 841, 869, 887};
     float fabric = -1000.f;
     for (unsigned k = 0; k < sizeof(garments) / sizeof(*garments); k++)
         fabric = high(fabric, v->logits[garments[k]]);
@@ -358,7 +403,8 @@ static int is_animal(Crop c, float confidence)
 int sv_rating_input(Veil *v, int index, int strict)
 {
     Crop c = v->crops[index];
-    if (strict || c.art < -4.f || is_animal(c, 1.f)) return 0;
+    if (strict || is_animal(c, 1.f)) return 0;
+    if (c.art < -4.f && !(c.support < -2.f && c.garment > .30f)) return 0;
     for (int i = 0; i < v->count; i++) {
         Detection d = v->found[i];
         if (d.crop == index && !covered(d.label) && d.score < .7f) {
@@ -492,6 +538,16 @@ int sv_scene_confirm(Veil *v)
     classify(v, &c);
     if (is_animal(c, .6f) || c.possible_pet || wildlife(v, &c)) return SV_CLEAR;
     if (v->graphic) return cover_scene(v);
+    float garment_margin = (v->monochrome && v->focused && c.art < -3.f &&
+                            v->score < .20f) ? -.5f : 0;
+    if (!v->fresh && v->score < .95f && (c.art < -2.f || v->score < .45f) &&
+        ((c.food > .60f && c.produce) || (c.garment > .60f && c.clothing > garment_margin)))
+        return SV_CLEAR;
+    // Let the separate detail pass check a small player before a weak
+    // whole-screen prediction masks the desktop.
+    if (!v->fresh && !v->monochrome && !v->portrait && v->score < .60f &&
+        ((c.garment > .55f && c.clothing > 0) ||
+         (!v->focused && v->media.w && c.garment > .28f))) return SV_CLEAR;
     v->supported = high(v->supported, v->score);
     if (v->monochrome && v->focused) {
         if (v->score >= .80f) return cover_scene(v);
@@ -501,11 +557,14 @@ int sv_scene_confirm(Veil *v)
         resize_patch(v, c, SV_RATING_SIDE, 0);
         return SV_RATING;
     }
+    if (v->monochrome && !v->fresh && v->score < .45f) return SV_CLEAR;
     if (sv_pages_enabled(v)) {
         float score = sv_player[SV_CLASSES];
         for (int i = 0; i < SV_CLASSES; i++) score += sv_player[i] * v->logits[i];
         v->support = score * sv_player_unit;
         v->player = high(v->player, v->support);
+        if (v->focused && !v->fresh && c.art < -3.f && c.clothing > 0 &&
+            c.garment > .40f && v->score < .95f && v->support < 1.f) return SV_CLEAR;
         // A learned context can confirm an embedded player only with a
         // separate visual signal. Never let a layout authorize a mask.
         float margin = v->portrait && !v->fresh ? 3.5f : 1.8f;
@@ -589,7 +648,16 @@ static int excluded(const Veil *v, Detection d, int strict)
     Crop c = v->crops[d.crop];
     if (d.tentative && (!(c.support > 0) || c.clothing > 0 || c.possible_pet || c.mirrored)) return 1;
     if (is_animal(c, d.score) || (d.score < .7f && c.wildlife)) return 1;
-    if (strict || d.score >= .7f || covered(d.label)) return 0;
+    if (strict || covered(d.label)) return 0;
+    // Require agreement between the learned score and the local ImageNet
+    // class. Never veto a second region or a strong detection this way.
+    if (d.score < .8f && c.support < 0 && v->count == 1) {
+        if (c.food > .75f && c.produce && c.support < -2.f) return 1;
+        if (c.garment > .60f && c.clothing > 0 && (d.label == 11 || d.score < .55f)) return 1;
+    }
+    if (d.score >= .7f) return 0;
+    if (d.score < .4f && c.food > .85f && c.support < -2.f) return 1;
+    if (d.score < .40f && c.support < -2.f && c.clothing > 1.f) return 1;
     if (d.score < .4f && c.art < -2.f && c.species_margin > 3.f) return 1;
     if (c.rated_safe || ((c.mirrored || c.possible_pet) && d.score < .65f)) return 1;
     for (int j = 0; j < v->recent_count; j++) {
@@ -682,6 +750,8 @@ int sv_blood_finish(Veil *v, int masks, int i)
     Crop c = v->stain_context;
     classify(v, &c);
     if (is_animal(c, .6f) || c.possible_pet || wildlife(v, &c)) return masks;
+    if (c.produce && c.food > .70f && c.garment < .25f && c.art < 0) return masks;
+    if (c.garment > .35f && c.clothing > 1.5f && c.art < 0 && c.w > c.h) return masks;
     if (masks >= SV_MAX_BOXES) return cover_scene(v);
     v->masks[masks++] = normalized(v->stains[i], v->view, .08f);
     return masks;

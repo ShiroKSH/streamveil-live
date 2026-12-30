@@ -15,7 +15,8 @@ enum {
     SV_HEADER = 2048,
     SV_HIDE = 1, SV_LABEL = 2,
     SV_SITE_WORD = 1, SV_SITE_BRAND = 2, SV_SITE_HOST = 4,
-    SV_IP_HEAD = 8, SV_IP_TAIL = 16, SV_QUERY = 32, SV_DIGITS = 64
+    SV_IP_HEAD = 8, SV_IP_TAIL = 16, SV_QUERY = 32, SV_DIGITS = 64,
+    SV_DIAL_HEAD = 128, SV_DIAL_TAIL = 256, SV_QUARTET = 512, SV_QUARTETS = 1024
 };
 
 typedef struct { Rect boxes[SV_SECRETS]; int count; } Locks;
@@ -33,6 +34,7 @@ typedef struct {
     float values[SV_BATCH * SV_STEPS * SV_SYMBOLS];
     Line current[SV_LINES], cached[SV_LINES];
     int count, cached_count, batch[SV_BATCH], size, cursor, mode, valid;
+    int retries[SV_BATCH], scheduled, processed;
     int cues;
     Locks locks;
 } Privacy;

@@ -350,6 +350,20 @@ int main(void)
     memset(v.logits, 0, sizeof(v.logits));
     CHECK(sv_blood_finish(&v, 0, 0) == 1);
 
+    sv_reset(&v);
+    v.count = 1;
+    v.found[0] = (Detection){.rect = {120, 110, 200, 190}, .label = 9, .score = .51f, .crop = 0};
+    v.crops[0] = (Crop){.food = .95f, .support = -6.f, .produce = 1};
+    CHECK(sv_finish(&v, .3f, 16, 0) == 0);
+    CHECK(sv_finish(&v, .3f, 16, 1) == 1);
+    sv_reset(&v);
+    v.count = 1;
+    v.crops[0] = (Crop){.garment = .9f, .support = -5.f, .clothing = 2.f};
+    CHECK(sv_finish(&v, .3f, 16, 0) == 0);
+    v.found[0].score = .91f;
+    CHECK(sv_finish(&v, .3f, 16, 0) == 1);
+    sv_reset(&v);
+
     sv_select(&v, SV_DEFAULT);
     sv_prepare(&v, q, 250);
     memset(v.predictions, 0, sizeof(v.predictions));
@@ -452,6 +466,9 @@ int main(void)
         {"nomer telefona", SV_PHONE}, {"+100 XP", 0}, {"Tel.", SV_PHONE},
         {"Phone", SV_PHONE}, {"Mobile game", 0}, {"hotel", 0}, {"smartphone", 0},
         {"+49 (0) 00/0001234", SV_PHONE}, {"000123456", SV_PHONE},
+        {"+49 (o) 000 123456", SV_PHONE}, {"(000123-45", SV_PHONE},
+        {"8 (000) 123-45=67", SV_PHONE}, {"7-000-123-45=67", SV_PHONE},
+        {"123-456=789", 0}, {"(2030-07-14)", 0}, {"sort(000123-45", 0},
         {"14-07-2030", 0}, {"2026.01.01   20:05", 0}, {"14.07.2030 20:05", 0},
         {"2026.01.0120:05", 0}, {"14.07.203020:05", 0},
         {"chat:123456789(", 0}, {"1234567x", 0}, {"12345678abc", 0},
@@ -525,6 +542,17 @@ int main(void)
         CHECK(right == w);
     }
     CHECK(!toolbar());
+    sv_private_reset(&page);
+    page.mode = SV_PHONE;
+    page.count = 4;
+    page.current[0] = (Line){{170, 20, 19, 17}, -1, 0};
+    page.current[1] = (Line){{19, 21, 143, 17}, -1, 1};
+    page.current[2] = (Line){{172, 44, 21, 17}, -1, 2};
+    page.current[3] = (Line){{250, 20, 20, 17}, -1, 3};
+    CHECK(!read_word("67", 0) && !read_word("+7 000 123 45", 1));
+    CHECK(!read_word("90", 2) && !read_word("12", 3));
+    sv_redact(&page);
+    CHECK(page.locks.count == 2 && page.locks.boxes[0].right > 188.f/SV_DOC_W);
     CHECK(!link_prefix());
     CHECK(sv_sensitive("203.0.2.19999", 13, SV_IP));
     CHECK(sv_sensitive("192.0.2.-10", 11, SV_IP));
@@ -537,6 +565,17 @@ int main(void)
     CHECK(sv_cue("x.ahen.me", 9, SV_SITES) & SV_SITE_HOST);
     CHECK(!sv_cue("x.ahen.me", 9, SV_PRIVATE));
     CHECK(!sv_cue("ordinary tabs", 13, SV_SITES));
+    CHECK(!(sv_cue("0000 1234", 9, SV_PHONE) & SV_QUARTETS));
+    CHECK(!sv_cue("2030-07-14", 10, SV_NUMBERS));
+    sv_private_reset(&page);
+    page.mode = SV_NUMBERS;
+    page.count = 3;
+    page.current[0] = (Line){{417, 515, 138, 27}, 0, 0, sv_cue("0000 0000", 9, SV_NUMBERS)};
+    page.current[1] = (Line){{281, 515, 151, 27}, 0, 1, sv_cue("0000 1234 e", 11, SV_NUMBERS)};
+    page.current[2] = (Line){{150, 560, 130, 27}, 0, 2, sv_cue("2026", 4, SV_NUMBERS)};
+    sv_redact(&page);
+    CHECK(page.locks.count == 2);
+    CHECK(page.locks.boxes[1].left < .22f && page.locks.boxes[0].right > .43f);
     sv_private_reset(&page);
     page.mode = SV_SITES;
     page.count = 1;

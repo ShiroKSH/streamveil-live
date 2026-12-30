@@ -214,6 +214,16 @@ int sv_cue(const char *s, int n, int mode)
         if (alpha(ch) || digit(ch) || ch == '.') key[k++] = ch;
     }
     key[k] = 0;
+    if ((mode & SV_NUMBERS) && (digits == 4 || digits == 8 || digits == 12) && letters <= 1) {
+        int run = 0, valid = 1;
+        for (int j = 0; j < n; ++j) {
+            if (digit(s[j])) ++run;
+            else if (s[j] == ' ' || s[j] == '-') {
+                if (run % 4) valid = 0;
+            } else if (!alpha(lower[j]) || (j && j != n-1)) valid = 0;
+        }
+        if (valid) bits |= digits >= 8 ? SV_QUARTETS : SV_QUARTET;
+    }
     if (mode & SV_SITES) {
         if (contains(key,"porn") || contains(key,"hentai")) bits |= SV_SITE_WORD;
         if (contains(key,"pornhub") || contains(key,"hanime") || contains(key,"xvideos") ||
@@ -229,6 +239,14 @@ int sv_cue(const char *s, int n, int mode)
     if (mode & SV_PHONE) {
         if (action(key)) bits |= SV_QUERY;
         if (digits >= 6 && digits <= 11 && letters <= 1) bits |= SV_DIGITS;
+        if (digits >= 2 && digits <= 4 && digits == n) bits |= SV_DIAL_TAIL;
+        if (!letters && digits >= 6 && digits <= 13 && (s[0] == '+' || s[0] == '(' ||
+            ((s[0] == '7' || s[0] == '8') && (s[1] == ' ' || s[1] == '(' || s[1] == '-')))) {
+            int valid = 1;
+            for (int j = 1; j < n; ++j)
+                valid &= digit(s[j]) || s[j] == ' ' || s[j] == '-' || s[j] == '(' || s[j] == ')';
+            if (valid) bits |= SV_DIAL_HEAD;
+        }
     }
     if (mode & SV_IP) {
         int j = n, dots = 0, tail = 0, colon = 0;
@@ -344,6 +362,34 @@ static int numbers(const char *s, int n, int mode)
     return 0;
 }
 
+// At small sizes a dash may decode as punctuation and the optional trunk
+// digit in parentheses as a letter. Only repair standalone dial strings.
+static int small_phone(const char *s, int n)
+{
+    char copy[SV_STEPS];
+    int digits = 0, fixes = 0, dash = 0, bracket = 0, closed = 0;
+    for (int i = 0; i < n; i++) {
+        char ch = s[i];
+        if (digit(ch)) ++digits;
+        else if (ch == '(') ++bracket;
+        else if (ch == ')') ++closed;
+        else if (ch == '-') ++dash;
+        else if (i && i+1 < n && (ch == '=' || ch == '!' || ch == '?') &&
+                 digits >= 8 && dash && digit(s[i-1]) && digit(s[i+1])) {
+            ch = '-';
+            ++fixes;
+        } else if (i && i+1 < n && s[0] == '+' && s[i-1] == '(' && s[i+1] == ')' &&
+                   (ch == '?' || ch == 'o' || ch == 'O')) {
+            ch = '0';
+            ++fixes;
+        } else if (ch != ' ' && (ch != '+' || i)) return 0;
+        copy[i] = ch;
+    }
+    if (digits < 7 || digits > 15 || fixes > 1) return 0;
+    if (fixes && numbers(copy, n, SV_PHONE)) return 1;
+    return s[0] == '(' && bracket == 1 && !closed && dash == 1 && digits >= 8 && digits <= 10;
+}
+
 int sv_sensitive(const char *s, int length, int mode)
 {
     if (length <= 0 || !mode) return 0;
@@ -392,6 +438,7 @@ int sv_sensitive(const char *s, int length, int mode)
     if ((mode & SV_IP) && address(compact, n)) return SV_HIDE;
     if ((mode & SV_PHONE) && suggestion(s, length, key)) return SV_HIDE;
     if ((mode & (SV_PHONE | SV_NUMBERS)) && numbers(s, length, mode)) return SV_HIDE;
+    if ((mode & SV_PHONE) && small_phone(s, length)) return SV_HIDE;
     if (opaque && (mode & SV_KEYS)) return SV_HIDE;
     return 0;
 }

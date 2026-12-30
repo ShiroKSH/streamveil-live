@@ -181,6 +181,7 @@ void sv_lines(Privacy *p, int mode)
     if (p->mode != mode) p->cached_count = 0;
     p->mode = mode;
     p->cursor = p->count = p->locks.count = p->cues = 0;
+    p->scheduled = p->processed = 0;
     if (!(mode & (SV_PRIVATE | SV_ALL_TEXT | SV_WEB))) return;
     Locks codes;
     codes.count = 0;
@@ -286,10 +287,21 @@ int sv_batch(Privacy *p)
         int i = p->cursor++;
         if (p->current[i].flag < 0) p->batch[p->size++] = i;
     }
+    // At most eight ambiguous numbers per frame. Use spare slots first.
+    while (p->processed < p->scheduled && p->size < SV_BATCH)
+        p->batch[p->size++] = -1-p->retries[p->processed++];
     if (!p->size) return 0;
     for (int i = 0; i < SV_BATCH * SV_WORD_N * 3; i++) p->words[i] = 0;
-    for (int i = 0; i < p->size; i++)
-        resize_word(p, p->current[p->batch[i]].crop, p->words + i * SV_WORD_N * 3);
+    for (int i = 0; i < p->size; i++) {
+        int index = p->batch[i];
+        View crop = p->current[index < 0 ? -1-index : index].crop;
+        if (index < 0) {
+            int margin = (crop.h+2)/5;
+            crop.y += margin;
+            crop.h -= 2*margin;
+        }
+        resize_word(p, crop, p->words + i * SV_WORD_N * 3);
+    }
     return p->size;
 }
 
@@ -465,6 +477,27 @@ static int single_endpoint(const char *text, int length)
     return digits >= 5;
 }
 
+static int retry_digits(const Line *line, const char *s, int n, int mode)
+{
+    View c = line->crop;
+    if (!(mode & SV_PHONE) || (mode & SV_ALL_TEXT) || c.h < 9 || c.h > 23 ||
+        c.w < 3*c.h || c.w > 12*c.h || (line->flag && mode != SV_PHONE)) return 0;
+    int digits = 0, letters = 0, suspect = 0;
+    for (int i = 0; i < n; ++i) {
+        char ch = s[i];
+        if (ch >= '0' && ch <= '9') ++digits;
+        else if (ch == ' ') suspect |= !i || s[i-1] == ' ';
+        else if (ch == '*' || ch == '?') suspect = 1;
+        else if (ch != '+' && ch != '-' && ch != '(' && ch != ')') {
+            if (ch < 'a' || ch > 'z') return 0;
+            ++letters;
+        }
+    }
+    if (digits >= 14 && !suspect && s[0] != '+') return 0;
+    return digits >= 4 && digits <= 15 && letters <= 1 &&
+           (suspect || (!line->flag && digits >= 6));
+}
+
 void sv_recognize(Privacy *p)
 {
     int at = 0;
@@ -488,7 +521,22 @@ void sv_recognize(Privacy *p)
             }
             last = best;
         }
-        Line *line = &p->current[p->batch[i]];
+        int index = p->batch[i];
+        if (index < 0) {
+            Line *line = &p->current[-1-index];
+            if (sv_sensitive(text, length, SV_PHONE) && !icon_strip(p, line, text, length)) {
+                if (!line->flag) line->flag = SV_HIDE;
+                line->cue |= sv_cue(text, length, SV_PHONE);
+            } else if (p->mode == SV_PHONE && sv_sensitive(text, length, SV_NUMBERS)) {
+                // A card with several lost zeros can look like a short phone number.
+                int count = 0;
+                for (int j = 0; j < length; j++) count += text[j] >= '0' && text[j] <= '9';
+                if (count < 12) continue;
+                line->flag = 0;
+            }
+            continue;
+        }
+        Line *line = &p->current[index];
         if (line->link) {
             line->flag = sv_sensitive(text, length, SV_IP) || numeric_link(p, line->crop, text, length);
             continue;
@@ -519,7 +567,12 @@ void sv_recognize(Privacy *p)
             if (line->flag == ADDRESS_ONLY && !single_endpoint(text, length)) line->flag = SV_HIDE;
         }
         if (line->flag == SV_HIDE && !(p->mode & SV_ALL_TEXT) &&
-            icon_strip(p, line, text, length)) line->flag = line->cue = 0;
+            icon_strip(p, line, text, length)) {
+            line->flag = line->cue = 0;
+            continue;
+        }
+        if (p->scheduled < SV_BATCH && retry_digits(line, text, length, p->mode))
+            p->retries[p->scheduled++] = index;
     }
 }
 
@@ -590,6 +643,35 @@ void sv_redact(Privacy *p)
         }
         if (i && (line.cue & SV_IP_TAIL) && line.group == p->current[i-1].group &&
             (p->current[i-1].cue & SV_IP_HEAD)) groups[line.group] = 1;
+        // A wide space can split the final group of a phone number into
+        // another OCR box. Its top edge can sort before the prefix.
+        if ((line.cue & SV_DIAL_HEAD) && line.flag == SV_HIDE) {
+            View c = line.crop;
+            for (int k = 0; k < p->count; k++) {
+                Line tail = p->current[k];
+                if (!(tail.cue & SV_DIAL_TAIL) || tail.group == line.group) continue;
+                View a = tail.crop;
+                int gap = a.x - c.x - c.w, mid = a.y + a.h/2;
+                if (gap >= -c.h/4 && gap <= c.h && mid >= c.y && mid < c.y+c.h &&
+                    a.h*2 >= c.h && a.h <= c.h*2) groups[tail.group] = SV_HIDE;
+            }
+        }
+        // During scrolling a 16-digit field can split in two, with a
+        // partial glyph at the seam. Neither half suffices on its own.
+        if (line.cue & SV_QUARTETS) {
+            View c = line.crop;
+            for (int k = 0; k < p->count; k++) {
+                Line other = p->current[k];
+                if (line.group == other.group || !(other.cue & (SV_QUARTET | SV_QUARTETS))) continue;
+                View a = other.crop;
+                int gap = max_i(a.x-c.x-c.w, c.x-a.x-a.w);
+                int dy = 2*(a.y-c.y)+a.h-c.h;
+                int height = min_i(a.h, c.h);
+                if (gap >= -height && gap <= height && dy*2 >= -height && dy*2 <= height &&
+                    max_i(a.h,c.h)*2 <= 3*height)
+                    groups[line.group] = groups[other.group] = SV_HIDE;
+            }
+        }
         if (line.cue & SV_QUERY) {
             View c = line.crop;
             for (int k = 0; k < p->count; k++) {
