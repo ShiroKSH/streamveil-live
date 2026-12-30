@@ -45,6 +45,8 @@ API int blood_finish(int count, int i) { return sv_blood_finish(&state, count, i
 API int decode(float threshold, int strict) { return sv_decode(&state, threshold, strict); }
 API void crop(int i) { sv_crop(&state, i); }
 API void classify(int i) { sv_classify(&state, i); }
+API int people_input(int i, int strict) { return sv_people_input(&state, i, strict); }
+API void people_check(int i) { sv_people_check(&state, i); }
 API int finish(float padding, int elapsed, int strict)
 {
     return sv_finish(&state, padding, elapsed, strict);

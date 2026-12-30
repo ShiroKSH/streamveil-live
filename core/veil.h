@@ -33,6 +33,8 @@ typedef struct {
     int produce;
     int rated_safe, mirrored, possible_pet, wildlife;
     float support;
+    float people, local_risk;
+    int checked, low_rating;
 } Crop;
 typedef struct { Rect rect, detection; int label, remaining; float vx, vy; } Track;
 typedef struct {
@@ -68,7 +70,7 @@ typedef struct {
     float risk, score, strongest, rating, supported, motion, player, support;
     Rect first;
     int graphic, blocked, fresh, clustered, local, broad, hold, focused, portrait, inset_hold;
-    int observed, monochrome;
+    int observed, monochrome, strict;
 } Veil;
 
 // Both frontends must pass an RGBA frame scaled into the centered view.
@@ -86,6 +88,8 @@ int sv_blood_finish(Veil *v, int masks, int i);
 int sv_decode(Veil *v, float threshold, int strict);
 void sv_crop(Veil *v, int index);
 void sv_classify(Veil *v, int index);
+int sv_people_input(Veil *v, int index, int strict);
+void sv_people_check(Veil *v, int index);
 int sv_rating_input(Veil *v, int index, int strict);
 void sv_rate(Veil *v, int index);
 void sv_reset(Veil *v);

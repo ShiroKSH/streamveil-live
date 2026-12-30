@@ -117,6 +117,10 @@ async function checkBody(config, elapsed) {
       await infer(rating, "input", "output", illustration, state.logits(), 3);
       state.rate(i);
     }
+    if (state.people_input(i, Number(config.strict))) {
+      await infer(scene, "image", "probabilities", patch, state.logits(), 3);
+      state.people_check(i);
+    }
   }
   return state.finish(config.padding / 100, elapsed, Number(config.strict));
 }

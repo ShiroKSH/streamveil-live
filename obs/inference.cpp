@@ -194,6 +194,10 @@ int Inference::run(Veil &v, View view, const Options &opts, int elapsed, int cue
         infer(impl->rating, impl->memory, "input", "output", v.patch, v.logits, SV_RATING_SIDE, SV_RATING_SIDE,
               std::array<int64_t, 2>{1, 3});
     };
+    auto scene = [&] {
+        infer(impl->scene, impl->memory, "image", "probabilities", v.patch, v.logits, SV_SIDE, SV_SIDE,
+              std::array<int64_t, 2>{1, 3});
+    };
     for (int i = 0; i < crops; i++) {
         sv_crop(&v, i);
         classify();
@@ -201,6 +205,10 @@ int Inference::run(Veil &v, View view, const Options &opts, int elapsed, int cue
         if (sv_rating_input(&v, i, opts.strict)) {
             rate();
             sv_rate(&v, i);
+        }
+        if (sv_people_input(&v, i, opts.strict)) {
+            scene();
+            sv_people_check(&v, i);
         }
     }
     int masks = (opts.categories & SV_BODY) ? sv_finish(&v, opts.padding, elapsed, opts.strict) : 0;
@@ -220,8 +228,7 @@ int Inference::run(Veil &v, View view, const Options &opts, int elapsed, int cue
     sv_scene_input(&v);
     int decision = SV_CLEAR, detail = 0;
     do {
-        infer(impl->scene, impl->memory, "image", "probabilities", v.patch, v.logits, SV_SIDE, SV_SIDE,
-              std::array<int64_t, 2>{1, 3});
+        scene();
         decision = sv_scene_check(&v);
         if (decision == SV_CONTEXT) {
             classify();

@@ -65,6 +65,12 @@ int wmain(int argc, wchar_t **argv)
                 printf("%s[%d,%d,%d,%d,%.2f,%.2f,%.2f,%d]", j ? "," : "", c.x, c.y, c.w, c.h,
                        c.pig, c.animal, c.clothing, c.rated_safe);
             }
+            printf("],\"people\":[");
+            for (int j = 0; j < v->crop_count; j++) {
+                Crop c = v->crops[j];
+                printf("%s[%.3f,%.3f,%.3f,%d,%.3f]", j ? "," : "", c.people, c.garment,
+                       c.support, c.checked, c.local_risk);
+            }
             puts("]}");
             fflush(stdout);
         }

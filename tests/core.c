@@ -297,6 +297,22 @@ int main(void)
     v.logits[1] = -1.f;
     CHECK(sv_scene_check(&v) == SV_COVER);
     sv_select(&v, SV_DEFAULT);
+    // Keep an independently confirmed small player covered even when
+    // the surrounding photo scores highly for ordinary clothing.
+    sv_prepare(&v, q, 16);
+    v.media = (View){100, 120, 120, 150};
+    CHECK(sv_detail_input(&v, 0));
+    v.score = .61f;
+    memset(v.logits, 0, sizeof(v.logits));
+    v.logits[398] = 18.f;
+    v.logits[435] = v.logits[548] = v.logits[500] = v.logits[657] = v.logits[578] = 25.f;
+    CHECK(sv_scene_confirm(&v) == SV_CLEAR && v.support > 1.8f && v.support < 4.f);
+    v.strict = 1;
+    CHECK(sv_scene_confirm(&v) == SV_COVER);
+    v.strict = 0;
+    v.logits[435] = v.logits[548] = v.logits[500] = v.logits[657] = v.logits[578] = 28.f;
+    CHECK(sv_scene_confirm(&v) == SV_COVER && v.support > 4.f);
+    sv_prepare(&v, q, 16);
     v.monochrome = 1;
     v.media = (View){100, 120, 144, 48};
     memset(page.rgba, 77, sizeof(page.rgba));
@@ -361,6 +377,64 @@ int main(void)
     v.crops[0] = (Crop){.garment = .9f, .support = -5.f, .clothing = 2.f};
     CHECK(sv_finish(&v, .3f, 16, 0) == 0);
     v.found[0].score = .91f;
+    CHECK(sv_finish(&v, .3f, 16, 0) == 1);
+    sv_reset(&v);
+
+    // Two candidates can share a crop. Only the uncertain one can be cleared.
+    v.count = 2;
+    v.crop_count = 1;
+    v.found[0] = (Detection){.rect = {120, 110, 200, 190}, .label = 2, .score = .56f, .crop = 0};
+    v.found[1] = (Detection){.rect = {150, 140, 160, 150}, .label = 6, .score = .92f, .crop = 0};
+    v.crops[0] = (Crop){.x = 100, .y = 90, .w = 132, .h = 132, .people = .83f, .art = -5.f};
+    CHECK(!sv_people_input(&v, 0, 1));
+    CHECK(sv_people_input(&v, 0, 0));
+    CHECK(sv_finish(&v, .3f, 16, 0) == 2);
+    sv_reset(&v);
+    v.logits[0] = .05f;
+    v.logits[1] = .05f;
+    v.logits[2] = .90f;
+    sv_people_check(&v, 0);
+    CHECK(sv_finish(&v, .3f, 16, 0) == 2);
+    sv_reset(&v);
+    v.found[1].rect = (Rect){210, 140, 220, 150};
+    CHECK(sv_finish(&v, .3f, 16, 0) == 1 && v.strongest > .9f);
+    sv_reset(&v);
+    CHECK(sv_finish(&v, .3f, 16, 1) == 2);
+    sv_reset(&v);
+    v.logits[1] = .91f;
+    v.logits[2] = .04f;
+    sv_people_check(&v, 0);
+    CHECK(sv_finish(&v, .3f, 16, 0) == 2);
+    sv_reset(&v);
+    v.logits[1] = 4;
+    sv_people_check(&v, 0);
+    CHECK(sv_finish(&v, .3f, 16, 0) == 1 && v.masks[0].right == 1 && v.masks[0].left == 0);
+    sv_reset(&v);
+
+    // Narrow, dark trousers may be mistaken for player borders. A weak
+    // local rating alone must not veto an area outside the original crop.
+    memset(v.rgba, 117, sizeof(v.rgba));
+    sv_prepare(&v, q, 16);
+    v.overflow = 0;
+    v.count = v.crop_count = 1;
+    v.found[0] = (Detection){.rect = {310, 260, 360, 365}, .label = 7, .score = .51f, .crop = 0};
+    v.crops[0] = (Crop){.x = 320, .y = 270, .w = 36, .h = 92, .people = .6f, .garment = .5f,
+                        .art = -5.f, .support = -5.f};
+    CHECK(!sv_people_input(&v, 0, 0));
+    v.logits[0] = .90f;
+    v.logits[1] = .03f;
+    v.logits[2] = .07f;
+    sv_rate(&v, 0);
+    CHECK(!v.crops[0].rated_safe && !sv_people_input(&v, 0, 1));
+    CHECK(sv_people_input(&v, 0, 0) && v.crops[0].w == 36);
+    CHECK(sv_finish(&v, .3f, 16, 0) == 1);
+    sv_reset(&v);
+    v.logits[0] = .05f;
+    v.logits[1] = .12f;
+    v.logits[2] = .83f;
+    sv_people_check(&v, 0);
+    CHECK(sv_finish(&v, .3f, 16, 0) == 0);
+    v.found[0].score = .7f;
     CHECK(sv_finish(&v, .3f, 16, 0) == 1);
     sv_reset(&v);
 

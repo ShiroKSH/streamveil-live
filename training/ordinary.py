@@ -60,22 +60,24 @@ def views(row):
     return np.stack(batch)
 
 
-def encode(model, rows):
+def encode(model, rows, render=views, batch_size=8):
     if sha256(model.read_bytes()).hexdigest() != MODEL:
         raise ValueError('Unexpected MobileNet weights')
     options = ort.SessionOptions()
     options.enable_mem_pattern = False
     options.intra_op_num_threads = 1
     options.add_session_config_entry('session.disable_cpu_ep_fallback', '1')
-    options.add_free_dimension_override_by_name('batch_size', 8)
+    options.add_free_dimension_override_by_name('batch_size', batch_size)
     net = ort.InferenceSession(str(model), options, providers=['DmlExecutionProvider'])
     if net.get_providers()[0] != 'DmlExecutionProvider':
         raise RuntimeError('DirectML required')
     features = []
     cv2.setNumThreads(1)
     with ThreadPoolExecutor(6) as pool:
-        batches = (v for start in range(0, len(rows), 64) for v in pool.map(views, rows[start:start+64]))
+        batches = (v for start in range(0, len(rows), 64) for v in pool.map(render, rows[start:start+64]))
         for i, batch in enumerate(batches, 1):
+            if batch.shape != (batch_size, 224, 224, 3):
+                raise ValueError('Bad batch shape')
             values = ((batch/255. - [.485, .456, .406]) / [.229, .224, .225]).astype(np.float32)
             features.append(net.run(['logits'], {'pixel_values': values.transpose(0,3,1,2)})[0])
             if i % 100 == 0:

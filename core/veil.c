@@ -5,6 +5,7 @@
 #include "fauna.h"
 #include "player.h"
 #include "ordinary.h"
+#include "people.h"
 
 static float low(float a, float b) { return a < b ? a : b; }
 static float high(float a, float b) { return a > b ? a : b; }
@@ -47,7 +48,7 @@ void sv_prepare(Veil *v, View view, int elapsed_ms)
     v->hint_count = 0;
     v->second_view.w = 0;
     v->fresh = v->clustered = v->local = v->broad = v->focused = 0;
-    v->portrait = v->graphic = v->monochrome = 0;
+    v->portrait = v->graphic = v->monochrome = v->strict = 0;
     v->detail_rgba = 0;
     v->risk = v->score = v->strongest = v->rating = v->supported = 0;
     v->support = v->player = -100.f;
@@ -321,13 +322,15 @@ void sv_crop(Veil *v, int index)
 
 static void classify(const Veil *v, Crop *c)
 {
-    float food = sv_food[SV_CLASSES], garment = sv_garment[SV_CLASSES];
+    float food = sv_food[SV_CLASSES], garment = sv_garment[SV_CLASSES], people = sv_people[SV_CLASSES];
     for (int i = 0; i < SV_CLASSES; i++) {
         food += sv_food[i]*v->logits[i];
         garment += sv_garment[i]*v->logits[i];
+        people += sv_people[i]*v->logits[i];
     }
     c->food = food*sv_food_scale;
     c->garment = garment*sv_garment_scale;
+    c->people = people*sv_people_scale;
     float logits[3] = {0};
     for (int j = 0; j < 3; j++) {
         float s = sv_head[j][SV_CLASSES];
@@ -422,6 +425,84 @@ static int probabilities(const float *p)
            p[1] >= 0 && p[1] <= 1 && p[2] >= 0 && p[2] <= 1;
 }
 
+static int truncated(Crop c, Detection d)
+{
+    return c.w < width(d.rect) || c.h < height(d.rect);
+}
+
+static int ordinary_candidate(Crop c, Detection d)
+{
+    if (d.score < .7f && (c.rated_safe || c.wildlife)) return 0;
+    if (c.art >= -.5f || d.tentative || covered(d.label) || d.label == 4) return 0;
+    if (truncated(c, d))
+        return d.score < .55f && c.low_rating && c.people > .35f && c.garment > .30f &&
+               c.support < -3.f && c.art < -2.f;
+    if (!(c.people > .10f || (c.people > -.12f && c.support < -1.5f))) return 0;
+    if (d.label == 2 || d.label == 11) return d.score < .78f;
+    if (d.label == 6) return d.score < .60f;
+    return d.score < .50f;
+}
+
+int sv_people_input(Veil *v, int index, int strict)
+{
+    if (strict) return 0;
+    Crop c = v->crops[index];
+    for (int i = 0; i < v->count; i++) {
+        Detection d = v->found[i];
+        if (d.crop == index && ordinary_candidate(c, d)) {
+            // Dark clothes can resemble player borders. A crop smaller than the
+            // proposal needs a second view containing all of it and its surroundings.
+            if (truncated(c, d)) {
+                if (v->count != 1) return 0;
+                View q = v->view;
+                int side = (int)high(SV_SIDE, 2 * high(width(d.rect), height(d.rect)));
+                c.w = (int)low(q.w, side);
+                c.h = (int)low(q.h, side);
+                c.x = (int)clamp(cx(d.rect) - c.w/2, q.x, q.x+q.w-c.w);
+                c.y = (int)clamp(cy(d.rect) - c.h/2, q.y, q.y+q.h-c.h);
+            }
+            resize_patch(v, c, SV_SIDE, 1);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void sv_people_check(Veil *v, int index)
+{
+    if (!probabilities(v->logits)) {
+        v->overflow = 1;
+        return;
+    }
+    v->crops[index].checked = 1;
+    v->crops[index].local_risk = 1.f - v->logits[2];
+}
+
+static int ordinary_region(const Veil *v, Crop c, Detection d)
+{
+    // A crop can be shared by several candidates. Recheck the label and
+    // confidence for each one, even if a weaker candidate requested the pass.
+    if (!c.checked || !ordinary_candidate(c, d)) return 0;
+    if (truncated(c, d)) return v->count == 1 && c.local_risk < .25f;
+    if (d.label == 7 || d.label == 9) return c.people > .1f && c.local_risk < .15f && c.support < -2.f;
+    if (d.label == 2) {
+        // A confirmed nipple inside the proposed chest needs the full surrounding mask.
+        for (int i = 0; i < v->count; i++) {
+            Detection other = v->found[i];
+            if (other.label == 6 && other.score >= .60f &&
+                cx(other.rect) >= d.rect.left && cx(other.rect) <= d.rect.right &&
+                cy(other.rect) >= d.rect.top && cy(other.rect) <= d.rect.bottom) return 0;
+        }
+    }
+    int clothing = c.people > .35f && c.support < -3.f && c.garment > .30f && c.art < -2.f;
+    if (d.score >= .7f) return clothing && c.clothing > 0 && c.local_risk < .45f;
+    if (clothing && d.label != 6) return c.local_risk < .65f;
+    if (c.people > .18f && c.support < -2.f) return c.local_risk < .40f;
+    if (c.people > 0 && c.garment > .50f && c.support < -3.f && c.art < -2.f)
+        return c.local_risk < .25f;
+    return c.local_risk < .15f;
+}
+
 void sv_rate(Veil *v, int index)
 {
     // A very low R18 score may veto weak detections. It never creates a new mask.
@@ -430,6 +511,7 @@ void sv_rate(Veil *v, int index)
         return;
     }
     v->crops[index].rated_safe = v->logits[2] < .04f;
+    v->crops[index].low_rating = v->logits[2] < .10f;
 }
 
 static int dark_line(const Veil *v, View q, int row, int i)
@@ -563,6 +645,12 @@ int sv_scene_confirm(Veil *v)
         for (int i = 0; i < SV_CLASSES; i++) score += sv_player[i] * v->logits[i];
         v->support = score * sv_player_unit;
         v->player = high(v->player, v->support);
+        // Strong independent evidence from a small player must survive
+        // clothing and ordinary objects in the surrounding page.
+        if (!v->strict && !v->fresh && !v->monochrome && c.art < -.5f && v->support < 4.f &&
+            ((c.people > .25f && v->score < .88f) ||
+             (c.people > .05f && (c.garment > .40f || v->focused) && v->score < .70f)))
+            return SV_CLEAR;
         if (v->focused && !v->fresh && c.art < -3.f && c.clothing > 0 &&
             c.garment > .40f && v->score < .95f && v->support < 1.f) return SV_CLEAR;
         // A learned context can confirm an embedded player only with a
@@ -649,6 +737,7 @@ static int excluded(const Veil *v, Detection d, int strict)
     if (d.tentative && (!(c.support > 0) || c.clothing > 0 || c.possible_pet || c.mirrored)) return 1;
     if (is_animal(c, d.score) || (d.score < .7f && c.wildlife)) return 1;
     if (strict || covered(d.label)) return 0;
+    if (ordinary_region(v, c, d)) return 1;
     // Require agreement between the learned score and the local ImageNet
     // class. Never veto a second region or a strong detection this way.
     if (d.score < .8f && c.support < 0 && v->count == 1) {
@@ -788,6 +877,7 @@ static Rect project(Track t)
 
 int sv_finish(Veil *v, float padding, int elapsed_ms, int strict)
 {
+    v->strict = strict;
     v->fresh = v->clustered = 0;
     v->strongest = 0;
     if (v->overflow) {

@@ -62,6 +62,37 @@ test("scene checks use raw pixels and require evidence beyond ambiguous artwork"
   assert.deepEqual([...masks.slice(0, 4)], [0, 0, 1, 1]);
 });
 
+test("clothing needs a separate local check and cannot clear strict or strong detections", () => {
+  const {v, frame, box} = setup();
+  const logits = new Float32Array(v.memory.buffer, v.logits(), 1000);
+  const patch = new Float32Array(v.memory.buffer, v.patch(), 1);
+  v.select_categories(4031);
+  frame.fill(123);
+  function run(score, strict, local) {
+    v.reset_tracks();
+    v.prepare(50);
+    box(0, 2, score, 120, 160, 50, 45);
+    assert.equal(v.decode(.28, strict), 1);
+    logits.fill(0);
+    logits[578] = 14;
+    v.classify(0);
+    const check = v.people_input(0, strict);
+    assert.equal(check, Number(!strict && score < .78));
+    if (check && local) {
+      assert.ok(Math.abs(patch[0] - 123) < .001);
+      logits.set(local);
+      v.people_check(0);
+    }
+    return v.finish(.3, 50, strict);
+  }
+  const ordinary = [.02, .04, .94];
+  assert.equal(run(.51, 0), 1);
+  assert.equal(run(.51, 0, ordinary), 0);
+  assert.equal(run(.51, 0, [.02, .95, .03]), 1);
+  assert.equal(run(.51, 1, ordinary), 1);
+  assert.equal(run(.91, 0, ordinary), 1);
+});
+
 test("preview and masks use the same letterbox in landscape and portrait", () => {
   for (const [w, h, expected] of [[1920, 1080, [0, 12, 640, 360]], [720, 1280, [212, 0, 216, 384]]]) {
     const {v, view, box, masks, frame} = setup(w, h);
